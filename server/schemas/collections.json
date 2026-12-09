@@ -1,0 +1,8 @@
+{
+  "families": "family.json",
+  "categories": "category.json",
+  "tasks": "task.json",
+  "rewards": "reward.json",
+  "reward_claims": "rewardClaim.json",
+  "history": "historyEntry.json"
+}

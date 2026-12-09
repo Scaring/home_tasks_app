@@ -26,10 +26,25 @@ export function CreateTaskModal({
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState(categories[0]?._id || '');
   const [points, setPoints] = useState(15);
-  const [bonusPoints, setBonusPoints] = useState(5);
+  const [bonusPoints, setBonusPoints] = useState(0);
   const [deadline, setDeadline] = useState('');
+  const [deadlineEnabled, setDeadlineEnabled] = useState(false);
   const [recurrence, setRecurrence] = useState<TaskRecurrence>('one-time');
   const [saving, setSaving] = useState(false);
+
+  const handleRecurrenceChange = (nextRecurrence: TaskRecurrence) => {
+    setRecurrence(nextRecurrence);
+    setDeadline('');
+    setBonusPoints(0);
+  };
+
+  const handleDeadlineEnabledChange = (enabled: boolean) => {
+    setDeadlineEnabled(enabled);
+    if (!enabled) {
+      setDeadline('');
+      setBonusPoints(0);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -40,8 +55,12 @@ export function CreateTaskModal({
         description,
         categoryId,
         points,
-        bonusPoints,
-        deadline: deadline ? new Date(deadline).toISOString() : undefined,
+        bonusPoints: deadline ? bonusPoints : 0,
+        deadline: deadline
+          ? recurrence === 'daily'
+            ? deadline
+            : new Date(deadline).toISOString()
+          : undefined,
         recurrence,
       });
       onClose();
@@ -95,13 +114,21 @@ export function CreateTaskModal({
               <label>{t('frequency')}</label>
               <select
                 value={recurrence}
-                onChange={(e) => setRecurrence(e.target.value as TaskRecurrence)}
+                onChange={(e) => handleRecurrenceChange(e.target.value as TaskRecurrence)}
               >
                 <option value="one-time">{t('oneTimeTask')}</option>
                 <option value="daily">{t('dailyTask')}</option>
               </select>
             </div>
           </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={deadlineEnabled}
+              onChange={(e) => handleDeadlineEnabledChange(e.target.checked)}
+            />
+            {t('setDeadline')}
+          </label>
           <div className="form-row">
             <div className="field">
               <label>{t('rewardPoints')}</label>
@@ -113,24 +140,29 @@ export function CreateTaskModal({
                 required
               />
             </div>
-            <div className="field">
-              <label>{t('earlyBirdBonus')}</label>
-              <input
-                type="number"
-                min={0}
-                value={bonusPoints}
-                onChange={(e) => setBonusPoints(Number(e.target.value))}
-              />
-            </div>
           </div>
-          <div className="field">
-            <label>{t('deadlineOptional')}</label>
-            <input
-              type="datetime-local"
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-            />
-          </div>
+          {deadlineEnabled && (
+            <>
+              <div className="field">
+                <label>{t(recurrence === 'daily' ? 'dailyDeadlineOptional' : 'deadlineOptional')}</label>
+                <input
+                  type={recurrence === 'daily' ? 'time' : 'datetime-local'}
+                  value={deadline}
+                  onChange={(e) => setDeadline(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label>{t('earlyBirdBonus')}</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={bonusPoints}
+                  onChange={(e) => setBonusPoints(Number(e.target.value))}
+                />
+              </div>
+            </>
+          )}
           <div className="modal-footer">
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               {t('cancel')}
@@ -306,6 +338,156 @@ export function CreateRewardModal({
   );
 }
 
+export function AddPointsModal({
+  onClose,
+  onAward,
+}: {
+  onClose: () => void;
+  onAward: (points: number) => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const [points, setPoints] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const amount = Number(points);
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      setError(t('pointsMustBePositive'));
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+    try {
+      await onAward(amount);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('pointsAwardFailed'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2>{t('addPointsTitle')}</h2>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+        <form className="form-grid" onSubmit={handleSubmit}>
+          <div className="field">
+            <label htmlFor="points-to-add">{t('pointsAmount')}</label>
+            <input
+              id="points-to-add"
+              type="number"
+              min={1}
+              step={1}
+              value={points}
+              onChange={(e) => setPoints(e.target.value)}
+              required
+            />
+          </div>
+          {error && <div className="error-banner" role="alert">{error}</div>}
+          <div className="modal-footer">
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              {t('cancel')}
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? t('adding') : t('addPoints')}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function SpendPointsForExperienceModal({
+  availablePoints,
+  onClose,
+  onSpend,
+}: {
+  availablePoints: number;
+  onClose: () => void;
+  onSpend: (points: number) => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const [points, setPoints] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const amount = Number(points);
+  const isValidAmount =
+    Number.isSafeInteger(amount) && amount > 0 && amount <= availablePoints;
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!isValidAmount) {
+      setError(
+        amount > availablePoints
+          ? t('pointsExceedBalance')
+          : t('pointsMustBePositive')
+      );
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+    try {
+      await onSpend(amount);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('experiencePurchaseFailed'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2>{t('spendPointsForExperience')}</h2>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+        <form className="form-grid" onSubmit={handleSubmit}>
+          <p>{t('experienceConversion')}</p>
+          <div className="field">
+            <label htmlFor="points-for-experience">{t('pointsToSpend')}</label>
+            <input
+              id="points-for-experience"
+              type="number"
+              min={1}
+              max={availablePoints}
+              step={1}
+              value={points}
+              onChange={(e) => setPoints(e.target.value)}
+              required
+            />
+            <small>{t('availablePointsAmount', { points: availablePoints })}</small>
+          </div>
+          {error && <div className="error-banner" role="alert">{error}</div>}
+          <div className="modal-footer">
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              {t('cancel')}
+            </button>
+            <button type="submit" className="btn btn-warning" disabled={saving || availablePoints < 1}>
+              {saving ? t('adding') : t('convertToExperience')}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 /* 4. Approve & Estimate Child Suggestion Modal */
 export function ApproveSuggestionModal({
   suggestion,
@@ -329,13 +511,28 @@ export function ApproveSuggestionModal({
 }) {
   const { t, translateCategoryName } = useI18n();
   const [points, setPoints] = useState(15);
-  const [bonusPoints, setBonusPoints] = useState(5);
+  const [bonusPoints, setBonusPoints] = useState(0);
   const [deadline, setDeadline] = useState('');
+  const [deadlineEnabled, setDeadlineEnabled] = useState(false);
   const [recurrence, setRecurrence] = useState<TaskRecurrence>('one-time');
   const [categoryId, setCategoryId] = useState(
     suggestion.categoryId || categories[0]?._id || ''
   );
   const [saving, setSaving] = useState(false);
+
+  const handleRecurrenceChange = (nextRecurrence: TaskRecurrence) => {
+    setRecurrence(nextRecurrence);
+    setDeadline('');
+    setBonusPoints(0);
+  };
+
+  const handleDeadlineEnabledChange = (enabled: boolean) => {
+    setDeadlineEnabled(enabled);
+    if (!enabled) {
+      setDeadline('');
+      setBonusPoints(0);
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -343,8 +540,12 @@ export function ApproveSuggestionModal({
     try {
       await onApprove(suggestion._id, {
         points,
-        bonusPoints,
-        deadline: deadline ? new Date(deadline).toISOString() : undefined,
+        bonusPoints: deadline ? bonusPoints : 0,
+        deadline: deadline
+          ? recurrence === 'daily'
+            ? deadline
+            : new Date(deadline).toISOString()
+          : undefined,
         recurrence,
         categoryId,
       });
@@ -393,15 +594,6 @@ export function ApproveSuggestionModal({
                 required
               />
             </div>
-            <div className="field">
-              <label>{t('earlyBirdShort')}</label>
-              <input
-                type="number"
-                min={0}
-                value={bonusPoints}
-                onChange={(e) => setBonusPoints(Number(e.target.value))}
-              />
-            </div>
           </div>
 
           <div className="form-row">
@@ -422,7 +614,7 @@ export function ApproveSuggestionModal({
               <label>{t('frequency')}</label>
               <select
                 value={recurrence}
-                onChange={(e) => setRecurrence(e.target.value as TaskRecurrence)}
+                onChange={(e) => handleRecurrenceChange(e.target.value as TaskRecurrence)}
               >
                 <option value="one-time">{t('oneTimeTask')}</option>
                 <option value="daily">{t('dailyTask')}</option>
@@ -430,14 +622,36 @@ export function ApproveSuggestionModal({
             </div>
           </div>
 
-          <div className="field">
-            <label>{t('deadlineShort')}</label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <input
-              type="datetime-local"
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
+              type="checkbox"
+              checked={deadlineEnabled}
+              onChange={(e) => handleDeadlineEnabledChange(e.target.checked)}
             />
-          </div>
+            {t('setDeadline')}
+          </label>
+          {deadlineEnabled && (
+            <>
+              <div className="field">
+                <label>{t(recurrence === 'daily' ? 'dailyDeadlineOptional' : 'deadlineShort')}</label>
+                <input
+                  type={recurrence === 'daily' ? 'time' : 'datetime-local'}
+                  value={deadline}
+                  onChange={(e) => setDeadline(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label>{t('earlyBirdShort')}</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={bonusPoints}
+                  onChange={(e) => setBonusPoints(Number(e.target.value))}
+                />
+              </div>
+            </>
+          )}
 
           <div className="modal-footer">
             <button type="button" className="btn btn-ghost" onClick={onClose}>

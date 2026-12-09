@@ -6,6 +6,7 @@ import type {
   Family,
   HistoryEntry,
   Reward,
+  RewardClaim,
   Task,
 } from '../../shared/types.ts';
 
@@ -14,6 +15,7 @@ export interface DatabaseSchema {
   categories: Category[];
   tasks: Task[];
   rewards: Reward[];
+  rewardClaims: RewardClaim[];
   history: HistoryEntry[];
 }
 
@@ -99,6 +101,8 @@ function buildSeedData(): DatabaseSchema {
     parentPin: '1234',
     childPoints: 65,
     totalPointsEarned: 145,
+    level: 1,
+    experiencePoints: 0,
     createdAt: nowIso,
   };
 
@@ -265,6 +269,7 @@ function buildSeedData(): DatabaseSchema {
     categories,
     tasks,
     rewards,
+    rewardClaims: [],
     history,
   };
 }
@@ -280,7 +285,25 @@ class InMemoryFileStore {
     try {
       if (fs.existsSync(DATA_FILE)) {
         const raw = fs.readFileSync(DATA_FILE, 'utf-8');
-        return JSON.parse(raw) as DatabaseSchema;
+        const data = JSON.parse(raw) as DatabaseSchema;
+        data.rewardClaims ??= [];
+        for (const family of data.families) {
+          if (!Number.isInteger(family.level) || family.level < 1 || family.level > 4) {
+            family.level = Math.max(
+              1,
+              Math.min(4, Math.floor(family.totalPointsEarned / 100) + 1)
+            );
+          }
+          if (!Number.isSafeInteger(family.experiencePoints) || family.experiencePoints < 0) {
+            family.experiencePoints = data.history
+              .filter(
+                (entry) =>
+                  entry.familyId === family._id && entry.type === 'task_completed'
+              )
+              .reduce((total, entry) => total + Math.floor(entry.pointsDelta / 10), 0);
+          }
+        }
+        return data;
       }
     } catch (err) {
       console.error('Failed to load db.json, re-seeding:', err);
@@ -301,13 +324,27 @@ class InMemoryFileStore {
   }
 
   /**
-   * Resets any daily recurring tasks whose lastResetDate is before today.
+   * Resets daily tasks and archives completed one-time tasks across day boundaries.
    */
-  public syncDailyTasksForFamily(familyId: string): void {
+  public syncTasksForFamily(familyId: string): void {
     const todayKey = getTodayDateKey();
     let changed = false;
 
-    for (const task of this.db.tasks) {
+    this.db.tasks = this.db.tasks.filter((task) => {
+      const confirmedTime = task.confirmedAt ? new Date(task.confirmedAt) : undefined;
+      if (
+        task.familyId === familyId &&
+        !task.isSuggestion &&
+        task.recurrence === 'one-time' &&
+        task.verificationStatus === 'confirmed' &&
+        confirmedTime &&
+        !Number.isNaN(confirmedTime.getTime()) &&
+        getTodayDateKey(confirmedTime) !== todayKey
+      ) {
+        changed = true;
+        return false;
+      }
+
       if (
         task.familyId === familyId &&
         !task.isSuggestion &&
@@ -322,7 +359,8 @@ class InMemoryFileStore {
         task.lastResetDate = todayKey;
         changed = true;
       }
-    }
+      return true;
+    });
 
     if (changed) {
       this.save();

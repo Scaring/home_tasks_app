@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
+  Award,
   CheckCircle2,
   ClipboardList,
+  CircleHelp,
   History,
   LayoutGrid,
   Lightbulb,
@@ -21,28 +24,40 @@ import { TaskCard } from './components/TaskCard';
 import { RewardColumn } from './components/RewardColumn';
 import { HistoryPanel } from './components/HistoryPanel';
 import {
+  AddPointsModal,
   ApproveSuggestionModal,
   CreateCategoryModal,
   CreateRewardModal,
   CreateTaskModal,
+  SpendPointsForExperienceModal,
 } from './components/ParentModals';
 import { SuggestTaskModal } from './components/SuggestTaskModal';
 
 export function App() {
   const { lang, setLang, t } = useI18n();
+  const { familyId = '', parentId } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [families, setFamilies] = useState<FamilySummary[]>([]);
-  const [selectedFamilyId, setSelectedFamilyId] = useState<string>('');
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
-  const [role, setRole] = useState<MemberRole>('child');
-  const [activeTab, setActiveTab] = useState<'board' | 'history'>('board');
   const [unlockedParentFamilies, setUnlockedParentFamilies] = useState<Record<string, boolean>>({});
+  const role: MemberRole = parentId ? 'parent' : 'child';
+  const activeTab = location.pathname.endsWith('/history') ? 'history' : 'board';
+  const parentAuthenticated = Boolean(
+    (location.state as { parentAuthenticated?: boolean } | null)?.parentAuthenticated
+  );
+  const requiresParentPin = Boolean(
+    parentId && dashboard?.family.hasParentPin && !parentAuthenticated &&
+    !unlockedParentFamilies[familyId]
+  );
 
   // Modals
   const [showFamilyModal, setShowFamilyModal] = useState(false);
-  const [showPinModal, setShowPinModal] = useState(false);
   const [showCreateTask, setShowCreateTask] = useState(false);
   const [showCreateCategory, setShowCreateCategory] = useState(false);
   const [showCreateReward, setShowCreateReward] = useState(false);
+  const [showAddPoints, setShowAddPoints] = useState(false);
+  const [showSpendExperience, setShowSpendExperience] = useState(false);
   const [showSuggestTask, setShowSuggestTask] = useState(false);
   const [approvingSuggestion, setApprovingSuggestion] = useState<Task | null>(null);
 
@@ -56,10 +71,7 @@ export function App() {
   const loadFamilies = useCallback(async () => {
     const list = await api.getFamilies();
     setFamilies(list);
-    if (list.length > 0 && !selectedFamilyId) {
-      setSelectedFamilyId(list[0]._id);
-    }
-  }, [selectedFamilyId]);
+  }, []);
 
   const loadDashboard = useCallback(async (familyId: string) => {
     if (!familyId) return;
@@ -72,25 +84,31 @@ export function App() {
   }, [loadFamilies]);
 
   useEffect(() => {
-    if (selectedFamilyId) {
-      loadDashboard(selectedFamilyId);
+    setDashboard(null);
+    if (familyId) {
+      loadDashboard(familyId);
     }
-  }, [selectedFamilyId, loadDashboard]);
+  }, [familyId, parentId, loadDashboard]);
 
-  const handleSwitchRole = (targetRole: MemberRole) => {
-    if (targetRole === 'child') {
-      setRole('child');
-      return;
+  useEffect(() => {
+    if (!familyId) return;
+
+    const now = new Date();
+    const midnight = new Date(now);
+    midnight.setHours(24, 0, 0, 0);
+    const timeout = window.setTimeout(
+      () => loadDashboard(familyId),
+      midnight.getTime() - now.getTime() + 1000
+    );
+
+    return () => window.clearTimeout(timeout);
+  }, [familyId, dashboard?.todayDateKey, loadDashboard]);
+
+  useEffect(() => {
+    if (parentId && dashboard && !dashboard.family.parents.some((parent) => parent._id === parentId)) {
+      navigate('/login', { replace: true });
     }
-    if (
-      dashboard?.family.hasParentPin &&
-      !unlockedParentFamilies[dashboard.family._id]
-    ) {
-      setShowPinModal(true);
-      return;
-    }
-    setRole('parent');
-  };
+  }, [dashboard, navigate, parentId]);
 
   const handleVerifyPin = async (pin: string) => {
     if (!dashboard) return false;
@@ -100,8 +118,6 @@ export function App() {
         ...prev,
         [dashboard.family._id]: true,
       }));
-      setShowPinModal(false);
-      setRole('parent');
       notify(t('toastParentUnlocked'));
     }
     return valid;
@@ -116,9 +132,8 @@ export function App() {
     const created = await api.createFamily(payload);
     const list = await api.getFamilies();
     setFamilies(list);
-    setSelectedFamilyId(created._id);
-    setRole('parent');
     setUnlockedParentFamilies((prev) => ({ ...prev, [created._id]: true }));
+    navigate(`/${created._id}/parent-board/${created.parents[0]._id}`);
     notify(t('toastWelcome', { name: created.name }));
   };
 
@@ -136,11 +151,21 @@ export function App() {
     const res = await api.confirmTask(dashboard.family._id, taskId, action);
     await loadDashboard(dashboard.family._id);
     if (action === 'confirm') {
-      if (res.earnedBonus) {
+      const totalBonus = (res.earnedBonus ?? 0) + (res.levelBonus ?? 0);
+      const earnedExperience = res.earnedExperience ?? 0;
+      if (totalBonus) {
         notify(
           t('toastAwardedBonus', {
             total: res.totalEarned ?? 0,
-            bonus: res.earnedBonus,
+            bonus: totalBonus,
+            xp: earnedExperience,
+          })
+        );
+      } else if (earnedExperience) {
+        notify(
+          t('toastAwardedWithXp', {
+            total: res.totalEarned ?? 0,
+            xp: earnedExperience,
           })
         );
       } else {
@@ -149,6 +174,31 @@ export function App() {
     } else {
       notify(t('toastSentBack'));
     }
+  };
+
+  const handleSpendExperience = async (points: number) => {
+    if (!dashboard) return;
+    try {
+      const result = await api.levelUp(dashboard.family._id, points);
+      await loadDashboard(dashboard.family._id);
+      notify(
+        result.levelsGained > 0
+          ? t('toastExperienceLevelUp', {
+              points: result.spentPoints,
+              level: result.level,
+            })
+          : t('toastExperiencePurchased', { points: result.spentPoints })
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not buy experience');
+    }
+  };
+
+  const handleAwardPoints = async (points: number) => {
+    if (!dashboard) return;
+    await api.awardPoints(dashboard.family._id, points);
+    await loadDashboard(dashboard.family._id);
+    notify(t('toastPointsAdded', { points }));
   };
 
   const handleDeleteTask = async (taskId: string) => {
@@ -163,9 +213,23 @@ export function App() {
     try {
       await api.claimReward(dashboard.family._id, rewardId);
       await loadDashboard(dashboard.family._id);
-      notify(t('toastRewardClaimed'));
+      notify(t('toastRewardRequested'));
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Could not claim reward');
+    }
+  };
+
+  const handleDecideRewardClaim = async (
+    claimId: string,
+    action: 'approve' | 'reject'
+  ) => {
+    if (!dashboard) return;
+    try {
+      await api.decideRewardClaim(dashboard.family._id, claimId, action);
+      await loadDashboard(dashboard.family._id);
+      notify(t(action === 'approve' ? 'toastRewardApproved' : 'toastRewardRejected'));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not update reward request');
     }
   };
 
@@ -184,14 +248,20 @@ export function App() {
   const inProgressTasks = (dashboard?.tasks || []).filter((t) => t.status === 'in_progress');
   const doneTasks = (dashboard?.tasks || []).filter((t) => t.status === 'done');
   const pendingConfirmations = doneTasks.filter((t) => t.verificationStatus === 'pending');
+  const pendingRewardClaims = dashboard?.rewardClaims ?? [];
 
   const completedTodayCount = (dashboard?.history || []).filter(
     (h) => h.type === 'task_completed' && h.dateKey === dashboard?.todayDateKey
   ).length;
 
-  const childLevel = dashboard
-    ? Math.floor(dashboard.family.totalPointsEarned / 100) + 1
-    : 1;
+  const childLevel = dashboard?.family.level ?? 1;
+  const experiencePoints = dashboard?.family.experiencePoints ?? 0;
+  const xpThresholds = [0, 500, 1500, 10000];
+  const xpLevelStart = xpThresholds[childLevel - 1] ?? 10000;
+  const xpLevelTarget = xpThresholds[childLevel] ?? 10000;
+  const xpProgress = childLevel >= 4
+    ? 100
+    : Math.min(100, Math.max(0, ((experiencePoints - xpLevelStart) / (xpLevelTarget - xpLevelStart)) * 100));
 
   return (
     <div className="app-shell">
@@ -208,10 +278,9 @@ export function App() {
         <div className="topbar-controls">
           <select
             className="family-select"
-            value={selectedFamilyId}
+            value={familyId}
             onChange={(e) => {
-              setSelectedFamilyId(e.target.value);
-              setRole('child');
+              navigate(`/${e.target.value}/child-board`);
             }}
           >
             {families.map((f) => (
@@ -245,18 +314,22 @@ export function App() {
           </div>
 
           <div className="role-switcher">
-            <button
+            <Link
               className={`role-btn ${role === 'child' ? 'active' : ''}`}
-              onClick={() => handleSwitchRole('child')}
+              to={`/${familyId}/child-board`}
             >
               {dashboard?.family.child.avatar || '🦊'} {t('child')}
-            </button>
-            <button
-              className={`role-btn ${role === 'parent' ? 'active' : ''}`}
-              onClick={() => handleSwitchRole('parent')}
-            >
-              <Shield size={14} /> {t('parent')}
-            </button>
+            </Link>
+            {dashboard?.family.parents.map((parent) => (
+              <Link
+                key={parent._id}
+                className={`role-btn ${parentId === parent._id ? 'active' : ''}`}
+                to={`/${familyId}/parent-board/${parent._id}`}
+                title={parent.name}
+              >
+                <Shield size={14} /> {parent.name}
+              </Link>
+            ))}
           </div>
         </div>
       </header>
@@ -273,6 +346,38 @@ export function App() {
                   {dashboard.family.child.name}
                   <span className="level-badge">
                     <Trophy size={12} /> {t('level')} {childLevel}
+                  </span>
+                  <span className="xp-help-wrap">
+                    <span className="xp-progress" aria-label={t('xpProgressLabel', { current: experiencePoints, target: childLevel >= 4 ? 10000 : xpLevelTarget })}>
+                      <span className="xp-progress-label">
+                        {childLevel < 4 && (
+                          <span>{experiencePoints} / {xpLevelTarget}</span>
+                        )}
+                      </span>
+                      <span className="xp-progress-track" aria-hidden="true">
+                        <span className="xp-progress-fill" style={{ width: `${xpProgress}%` }} />
+                      </span>
+                    </span>
+                    {role === 'child' && (
+                      <span className="xp-help">
+                        <button
+                          className="xp-help-trigger"
+                          type="button"
+                          aria-label={t('xpHelpLabel')}
+                          aria-describedby="xp-level-help"
+                        >
+                          <CircleHelp size={15} />
+                        </button>
+                        <span className="xp-help-tooltip" id="xp-level-help" role="tooltip">
+                          <strong>{t('xpHelpLabel')}</strong>
+                          <span>{t('xpHelpTaskXp')}</span>
+                          <span>{t('xpHelpSpend')}</span>
+                          <span>{t('xpHelpLevel2')}</span>
+                          <span>{t('xpHelpLevel3')}</span>
+                          <span>{t('xpHelpLevel4')}</span>
+                        </span>
+                      </span>
+                    )}
                   </span>
                 </h2>
                 <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
@@ -294,7 +399,10 @@ export function App() {
               <div className="stat-pill">
                 <div className="stat-pill-label">{t('waitingApproval')}</div>
                 <div className="stat-pill-value">
-                  ⏳ {pendingConfirmations.length + dashboard.suggestions.length}
+                  ⏳{' '}
+                  {pendingConfirmations.length +
+                    dashboard.suggestions.length +
+                    pendingRewardClaims.length}
                 </div>
               </div>
             </div>
@@ -303,28 +411,37 @@ export function App() {
           {/* Action Bar */}
           <section className="action-bar">
             <div className="tab-group">
-              <button
+              <Link
                 className={`tab-btn ${activeTab === 'board' ? 'active' : ''}`}
-                onClick={() => setActiveTab('board')}
+                to={role === 'parent' ? `/${familyId}/parent-board/${parentId}` : `/${familyId}/child-board`}
               >
                 <LayoutGrid size={15} /> {t('questBoard')}
-              </button>
-              <button
+              </Link>
+              <Link
                 className={`tab-btn ${activeTab === 'history' ? 'active' : ''}`}
-                onClick={() => setActiveTab('history')}
+                to={`/${familyId}/history`}
               >
                 <History size={15} /> {t('completedHistory')} ({dashboard.history.length})
-              </button>
+              </Link>
             </div>
 
-            <div className="btn-group">
+            {activeTab === 'board' && <div className="btn-group">
               {role === 'child' ? (
-                <button
-                  className="btn btn-primary"
-                  onClick={() => setShowSuggestTask(true)}
-                >
-                  <Lightbulb size={15} /> {t('suggestExtraTask')}
-                </button>
+                <>
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => setShowSuggestTask(true)}
+                  >
+                    <Lightbulb size={15} /> {t('suggestExtraTask')}
+                  </button>
+                  <button
+                    className="btn btn-warning"
+                    disabled={dashboard.family.childPoints < 1}
+                    onClick={() => setShowSpendExperience(true)}
+                  >
+                    {t('spendPointsForExperience')}
+                  </button>
+                </>
               ) : (
                 <>
                   <button
@@ -345,14 +462,22 @@ export function App() {
                   >
                     <Plus size={15} /> {t('newReward')}
                   </button>
+                  <button
+                    className="btn btn-success"
+                    onClick={() => setShowAddPoints(true)}
+                  >
+                    <Award size={15} /> {t('addPoints')}
+                  </button>
                 </>
               )}
-            </div>
+            </div>}
           </section>
 
           {/* Parent Review Queues */}
           {role === 'parent' &&
-            (pendingConfirmations.length > 0 || dashboard.suggestions.length > 0) && (
+            (pendingConfirmations.length > 0 ||
+              dashboard.suggestions.length > 0 ||
+              pendingRewardClaims.length > 0) && (
               <section className="review-grid">
                 {pendingConfirmations.length > 0 && (
                   <div className="review-card">
@@ -426,6 +551,49 @@ export function App() {
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {pendingRewardClaims.length > 0 && (
+                  <div className="review-card">
+                    <h3>
+                      <CheckCircle2 size={17} color="#d97706" /> {t('rewardRequests')} (
+                      {pendingRewardClaims.length})
+                    </h3>
+                    {pendingRewardClaims.map((claim) => {
+                      const canAfford = dashboard.family.childPoints >= claim.costPoints;
+                      return (
+                        <div key={claim._id} className="review-item">
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                              {claim.icon} {claim.title}
+                            </div>
+                            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                              {claim.costPoints} {t('pts')}
+                              {!canAfford &&
+                                ` • ${t('needMorePts', {
+                                  n: claim.costPoints - dashboard.family.childPoints,
+                                })}`}
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <button
+                              className="btn btn-success btn-sm"
+                              disabled={!canAfford}
+                              onClick={() => handleDecideRewardClaim(claim._id, 'approve')}
+                            >
+                              {t('approveReward')}
+                            </button>
+                            <button
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => handleDecideRewardClaim(claim._id, 'reject')}
+                            >
+                              {t('rejectReward')}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </section>
@@ -534,6 +702,7 @@ export function App() {
               <RewardColumn
                 rewards={dashboard.rewards}
                 childPoints={dashboard.family.childPoints}
+                pendingRewardIds={pendingRewardClaims.map((claim) => claim.rewardId)}
                 role={role}
                 onClaim={handleClaimReward}
                 onDelete={handleDeleteReward}
@@ -561,10 +730,12 @@ export function App() {
         />
       )}
 
-      {showPinModal && dashboard && (
+      {requiresParentPin && dashboard && (
         <PinModal
           familyName={dashboard.family.name}
-          onClose={() => setShowPinModal(false)}
+          onClose={() => {
+            navigate('/login');
+          }}
           onVerify={handleVerifyPin}
         />
       )}
@@ -600,6 +771,21 @@ export function App() {
             await loadDashboard(dashboard.family._id);
             notify(t('toastRewardAdded', { name: payload.title }));
           }}
+        />
+      )}
+
+      {showAddPoints && dashboard && (
+        <AddPointsModal
+          onClose={() => setShowAddPoints(false)}
+          onAward={handleAwardPoints}
+        />
+      )}
+
+      {showSpendExperience && dashboard && (
+        <SpendPointsForExperienceModal
+          availablePoints={dashboard.family.childPoints}
+          onClose={() => setShowSpendExperience(false)}
+          onSpend={handleSpendExperience}
         />
       )}
 

@@ -2,6 +2,7 @@ import type {
   Category,
   DashboardData,
   Family,
+  RewardClaim,
   Reward,
   Task,
   TaskRecurrence,
@@ -11,13 +12,37 @@ import type {
 export type FamilySummary = Omit<Family, 'parentPin'> & { hasParentPin: boolean };
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
-  const data = await res.json();
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options,
+    });
+  } catch {
+    throw new Error('Cannot reach the QuestBoard server. Start it with npm run dev or npm start.');
+  }
+
+  const body = await res.text();
+  let data: unknown;
+  if (body) {
+    try {
+      data = JSON.parse(body);
+    } catch {
+      throw new Error(
+        `The server returned a non-JSON response (HTTP ${res.status}). Check that the API server is running.`
+      );
+    }
+  }
+
   if (!res.ok) {
-    throw new Error(data.error || 'Request failed');
+    const message =
+      data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
+        ? data.error
+        : `Request failed (HTTP ${res.status}).`;
+    throw new Error(message);
+  }
+  if (data === undefined) {
+    throw new Error(`The server returned an empty response (HTTP ${res.status}).`);
   }
   return data as T;
 }
@@ -110,11 +135,41 @@ export const api = {
     taskId: string,
     action: 'confirm' | 'reject'
   ) =>
-    request<{ task: Task; earnedBonus?: number; totalEarned?: number }>(
+    request<{
+      task: Task;
+      earnedBonus?: number;
+      levelBonus?: number;
+      earnedExperience?: number;
+      totalEarned?: number;
+    }>(
       `/api/families/${familyId}/tasks/${taskId}/confirm`,
       {
         method: 'PATCH',
         body: JSON.stringify({ action }),
+      }
+    ),
+
+  levelUp: (familyId: string, points: number) =>
+    request<{
+      level: number;
+      childPoints: number;
+      experiencePoints: number;
+      spentPoints: number;
+      levelsGained: number;
+    }>(
+      `/api/families/${familyId}/level-up`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ points }),
+      }
+    ),
+
+  awardPoints: (familyId: string, points: number) =>
+    request<{ childPoints: number; totalPointsEarned: number }>(
+      `/api/families/${familyId}/points/award`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ points }),
       }
     ),
 
@@ -146,10 +201,24 @@ export const api = {
     ),
 
   claimReward: (familyId: string, rewardId: string) =>
-    request<{ claimed: boolean; childPoints: number }>(
+    request<{ requested: boolean; claim: RewardClaim }>(
       `/api/families/${familyId}/rewards/${rewardId}/claim`,
       {
         method: 'POST',
       }
     ),
+
+  decideRewardClaim: (
+    familyId: string,
+    claimId: string,
+    action: 'approve' | 'reject'
+  ) =>
+    request<{ claim: RewardClaim; childPoints?: number }>(
+      `/api/families/${familyId}/reward-claims/${claimId}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ action }),
+      }
+    ),
+
 };

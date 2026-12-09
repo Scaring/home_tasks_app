@@ -1,0 +1,54 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "name",
+      "parents",
+      "child",
+      "childPoints",
+      "totalPointsEarned",
+      "level",
+      "experiencePoints",
+      "createdAt"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "_id": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+      "name": { "bsonType": "string", "minLength": 1 },
+      "parents": {
+        "bsonType": "array",
+        "minItems": 1,
+        "maxItems": 2,
+        "items": {
+          "bsonType": "object",
+          "required": ["_id", "name", "role", "avatar"],
+          "additionalProperties": false,
+          "properties": {
+            "_id": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+            "name": { "bsonType": "string", "minLength": 1 },
+            "role": { "enum": ["parent"] },
+            "avatar": { "bsonType": "string", "minLength": 1 }
+          }
+        }
+      },
+      "child": {
+        "bsonType": "object",
+        "required": ["_id", "name", "role", "avatar"],
+        "additionalProperties": false,
+        "properties": {
+          "_id": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+          "name": { "bsonType": "string", "minLength": 1 },
+          "role": { "enum": ["child"] },
+          "avatar": { "bsonType": "string", "minLength": 1 }
+        }
+      },
+      "parentPin": { "bsonType": "string", "minLength": 1 },
+      "childPoints": { "bsonType": "int", "minimum": 0 },
+      "totalPointsEarned": { "bsonType": "int", "minimum": 0 },
+      "level": { "bsonType": "int", "minimum": 1, "maximum": 4 },
+      "experiencePoints": { "bsonType": "int", "minimum": 0 },
+      "createdAt": { "bsonType": "date" }
+    }
+  }
+}

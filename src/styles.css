@@ -97,6 +97,7 @@ textarea {
   font-weight: 600;
   font-size: 0.88rem;
   cursor: pointer;
+  text-decoration: none;
 }
 
 .family-select option {
@@ -120,6 +121,7 @@ textarea {
   font-weight: 700;
   font-size: 0.86rem;
   cursor: pointer;
+  text-decoration: none;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -175,6 +177,10 @@ textarea {
 }
 
 .player-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   font-size: 1.15rem;
   font-weight: 800;
   margin: 0;
@@ -191,6 +197,108 @@ textarea {
   padding: 2px 8px;
   border-radius: 999px;
   margin-left: 8px;
+}
+
+.xp-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-left: 8px;
+  color: var(--primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.xp-progress-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.xp-progress-track {
+  display: block;
+  width: 118px;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e2e8f0;
+}
+
+.xp-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #f59e0b, #d97706);
+  transition: width 0.25s ease;
+}
+
+.xp-help-wrap {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+}
+
+.xp-help {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+}
+
+.xp-help-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 3px;
+  cursor: help;
+}
+
+.xp-help-trigger:hover,
+.xp-help-trigger:focus-visible {
+  color: var(--primary);
+}
+
+.xp-help-tooltip {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  right: 0;
+  display: none;
+  width: min(340px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.xp-help-tooltip strong,
+.xp-help-tooltip > span {
+  display: block;
+}
+
+.xp-help-tooltip strong {
+  margin-bottom: 5px;
+  font-weight: 800;
+}
+
+.xp-help-tooltip > span + span {
+  margin-top: 4px;
+}
+
+.xp-help:hover .xp-help-tooltip,
+.xp-help:focus-within .xp-help-tooltip {
+  display: block;
 }
 
 .stats-pills {
@@ -739,6 +847,117 @@ textarea {
   border-radius: 9px;
   font-size: 0.84rem;
   font-weight: 600;
+}
+
+.auth-shell {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 28px 16px;
+  background:
+    radial-gradient(ellipse at 12% 18%, rgba(245, 158, 11, 0.13), transparent 32%),
+    radial-gradient(ellipse at 88% 82%, rgba(16, 185, 129, 0.12), transparent 34%),
+    var(--bg);
+}
+
+.auth-panel {
+  width: min(100%, 520px);
+  padding: 30px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.auth-brand .brand-logo {
+  background: #fef3c7;
+}
+
+.auth-brand strong,
+.auth-brand small {
+  display: block;
+}
+
+.auth-brand strong {
+  font-size: 1.05rem;
+}
+
+.auth-brand small {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.auth-heading {
+  margin: 34px 0 22px;
+}
+
+.auth-kicker {
+  color: #047857;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.auth-heading h1 {
+  margin: 7px 0 5px;
+  font-size: clamp(1.6rem, 6vw, 2rem);
+  line-height: 1.15;
+}
+
+.auth-heading p,
+.auth-empty p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.auth-form {
+  gap: 16px;
+}
+
+.auth-form .field label span {
+  font-weight: 500;
+}
+
+.auth-submit {
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 4px;
+}
+
+.auth-switch {
+  margin: 22px 0 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.auth-switch a {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.auth-empty {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+
+@media (max-width: 520px) {
+  .auth-panel {
+    padding: 22px 18px;
+  }
+
+  .auth-form .form-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .toast {

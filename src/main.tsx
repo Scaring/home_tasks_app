@@ -1,13 +1,16 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
+import { BrowserRouter } from 'react-router-dom';
+import { AppRouter } from './app/AppRouter';
 import { I18nProvider } from './i18n';
 import './styles.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <I18nProvider>
-      <App />
+      <BrowserRouter>
+        <AppRouter />
+      </BrowserRouter>
     </I18nProvider>
   </StrictMode>
 );

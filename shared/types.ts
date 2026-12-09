@@ -15,6 +15,8 @@ export interface Family {
   parentPin?: string; // optional PIN to switch to parent dashboard
   childPoints: number;
   totalPointsEarned: number;
+  level: number;
+  experiencePoints: number;
   createdAt: string;
 }
 
@@ -39,7 +41,7 @@ export interface Task {
   categoryId: string;
   points: number;
   bonusPoints: number;
-  deadline?: string; // ISO string or YYYY-MM-DDTHH:mm
+  deadline?: string; // ISO datetime for one-time tasks, HH:mm for daily tasks
   recurrence: TaskRecurrence;
   status: TaskStatus;
   verificationStatus: VerificationStatus;
@@ -63,15 +65,34 @@ export interface Reward {
   createdAt: string;
 }
 
+export interface RewardClaim {
+  _id: string;
+  familyId: string;
+  rewardId: string;
+  title: string;
+  icon: string;
+  costPoints: number;
+  requestedAt: string;
+  status: 'pending' | 'approved' | 'rejected';
+}
+
 export interface HistoryEntry {
   _id: string;
   familyId: string;
-  type: 'task_completed' | 'reward_claimed';
+  type:
+    | 'task_completed'
+    | 'reward_claimed'
+    | 'points_awarded'
+    | 'level_up'
+    | 'experience_purchased';
   title: string;
+  level?: number;
+  experienceDelta?: number;
   categoryName?: string;
   categoryIcon?: string;
   pointsDelta: number; // positive for task, negative for reward
   bonusPoints?: number;
+  levelBonusPoints?: number;
   dateKey: string; // YYYY-MM-DD
   timestamp: string;
 }
@@ -82,6 +103,7 @@ export interface DashboardData {
   tasks: Task[]; // active board tasks (isSuggestion === false)
   suggestions: Task[]; // child suggestions (isSuggestion === true)
   rewards: Reward[];
+  rewardClaims: RewardClaim[]; // reward claims awaiting parent approval
   history: HistoryEntry[];
   todayDateKey: string;
 }

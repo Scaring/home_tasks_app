@@ -47,8 +47,15 @@ export function HistoryPanel({ history, todayDateKey }: HistoryPanelProps) {
               <div key={entry._id} className="history-row">
                 <div>
                   <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
-                    {entry.type === 'task_completed' ? '✅ ' : '🎁 '}
-                    {entry.title}
+                    {entry.type === 'task_completed'
+                      ? `✅ ${entry.title}`
+                      : entry.type === 'reward_claimed'
+                        ? `🎁 ${entry.title}`
+                        : entry.type === 'points_awarded'
+                          ? `⭐ ${t('pointsAddedByParent')}`
+                            : entry.type === 'experience_purchased'
+                              ? `✨ ${t('experiencePurchased')}`
+                              : `🏆 ${t('level')} ${entry.level}`}
                   </div>
                   <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
                     {entry.categoryIcon && entry.categoryName
@@ -60,6 +67,12 @@ export function HistoryPanel({ history, todayDateKey }: HistoryPanelProps) {
                     })}
                     {entry.bonusPoints
                       ? ` • ${t('includesBonus', { n: entry.bonusPoints })}`
+                      : ''}
+                    {entry.levelBonusPoints
+                      ? ` • ${t('includesLevelBonus', { n: entry.levelBonusPoints })}`
+                      : ''}
+                    {entry.experienceDelta
+                      ? ` • ${t('experiencePoints', { points: entry.experienceDelta })}`
                       : ''}
                   </div>
                 </div>

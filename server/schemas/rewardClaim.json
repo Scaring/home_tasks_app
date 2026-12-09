@@ -1,0 +1,17 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": ["_id", "familyId", "rewardId", "title", "icon", "costPoints", "requestedAt", "status"],
+    "additionalProperties": false,
+    "properties": {
+      "_id": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+      "familyId": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+      "rewardId": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+      "title": { "bsonType": "string", "minLength": 1 },
+      "icon": { "bsonType": "string", "minLength": 1 },
+      "costPoints": { "bsonType": "int", "minimum": 1 },
+      "requestedAt": { "bsonType": "date" },
+      "status": { "enum": ["pending", "approved", "rejected"] }
+    }
+  }
+}

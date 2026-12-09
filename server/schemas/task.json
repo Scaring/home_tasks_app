@@ -1,0 +1,42 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "familyId",
+      "title",
+      "description",
+      "categoryId",
+      "points",
+      "bonusPoints",
+      "recurrence",
+      "status",
+      "verificationStatus",
+      "isSuggestion",
+      "createdByRole",
+      "createdAt"
+    ],
+    "additionalProperties": false,
+    "properties": {
+      "_id": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+      "familyId": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+      "title": { "bsonType": "string", "minLength": 1 },
+      "description": { "bsonType": "string" },
+      "categoryId": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+      "points": { "bsonType": "int", "minimum": 1 },
+      "bonusPoints": { "bsonType": "int", "minimum": 0 },
+      "deadline": { "bsonType": ["string", "date"] },
+      "recurrence": { "enum": ["one-time", "daily"] },
+      "status": { "enum": ["backlog", "in_progress", "done"] },
+      "verificationStatus": { "enum": ["none", "pending", "confirmed"] },
+      "isSuggestion": { "bsonType": "bool" },
+      "suggestedBy": { "bsonType": "string" },
+      "createdByRole": { "enum": ["parent", "child"] },
+      "completedAt": { "bsonType": "date" },
+      "confirmedAt": { "bsonType": "date" },
+      "bonusAwarded": { "bsonType": "bool" },
+      "lastResetDate": { "bsonType": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+      "createdAt": { "bsonType": "date" }
+    }
+  }
+}

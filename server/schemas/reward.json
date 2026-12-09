@@ -1,0 +1,16 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": ["_id", "familyId", "title", "description", "costPoints", "icon", "createdAt"],
+    "additionalProperties": false,
+    "properties": {
+      "_id": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+      "familyId": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+      "title": { "bsonType": "string", "minLength": 1 },
+      "description": { "bsonType": "string" },
+      "costPoints": { "bsonType": "int", "minimum": 1 },
+      "icon": { "bsonType": "string", "minLength": 1 },
+      "createdAt": { "bsonType": "date" }
+    }
+  }
+}

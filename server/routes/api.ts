@@ -12,12 +12,50 @@ import type {
   FamilyMember,
   HistoryEntry,
   Reward,
+  RewardClaim,
   Task,
   TaskRecurrence,
   TaskStatus,
 } from '../../shared/types.ts';
 
 export const apiRouter = Router();
+
+function levelForExperience(experiencePoints: number): number {
+  if (experiencePoints >= 10000) return 4;
+  if (experiencePoints >= 1500) return 3;
+  if (experiencePoints >= 500) return 2;
+  return 1;
+}
+
+function validTaskDeadline(
+  deadline: string | undefined,
+  recurrence: TaskRecurrence
+): boolean {
+  if (!deadline) return true;
+  if (recurrence === 'daily') {
+    return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(deadline);
+  }
+  return !Number.isNaN(new Date(deadline).getTime());
+}
+
+function getTaskDeadline(task: Task, completedTime: Date): Date | undefined {
+  if (!task.deadline) return undefined;
+  if (task.recurrence !== 'daily') {
+    const deadline = new Date(task.deadline);
+    return Number.isNaN(deadline.getTime()) ? undefined : deadline;
+  }
+
+  const dailyTimeMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(task.deadline);
+  if (!dailyTimeMatch) {
+    // Older daily tasks may still have an ISO deadline.
+    const legacyDeadline = new Date(task.deadline);
+    return Number.isNaN(legacyDeadline.getTime()) ? undefined : legacyDeadline;
+  }
+
+  const deadline = new Date(completedTime);
+  deadline.setHours(Number(dailyTimeMatch[1]), Number(dailyTimeMatch[2]), 0, 0);
+  return deadline;
+}
 
 function sanitizeFamily(family: Family) {
   const { parentPin, ...rest } = family;
@@ -77,6 +115,8 @@ apiRouter.post('/families', (req, res) => {
     parentPin: parentPin?.trim() || undefined,
     childPoints: 0,
     totalPointsEarned: 0,
+    level: 1,
+    experiencePoints: 0,
     createdAt: new Date().toISOString(),
   };
 
@@ -113,13 +153,16 @@ apiRouter.get('/families/:familyId/dashboard', (req, res) => {
     return;
   }
 
-  store.syncDailyTasksForFamily(familyId);
+  store.syncTasksForFamily(familyId);
 
   const categories = store.data.categories.filter((c) => c.familyId === familyId);
   const allTasks = store.data.tasks.filter((t) => t.familyId === familyId);
   const tasks = allTasks.filter((t) => !t.isSuggestion);
   const suggestions = allTasks.filter((t) => t.isSuggestion);
   const rewards = store.data.rewards.filter((r) => r.familyId === familyId);
+  const rewardClaims = store.data.rewardClaims.filter(
+    (claim) => claim.familyId === familyId && claim.status === 'pending'
+  );
   const history = store.data.history
     .filter((h) => h.familyId === familyId)
     .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
@@ -130,6 +173,7 @@ apiRouter.get('/families/:familyId/dashboard', (req, res) => {
     tasks,
     suggestions,
     rewards,
+    rewardClaims,
     history,
     todayDateKey: getTodayDateKey(),
   };
@@ -191,6 +235,16 @@ apiRouter.post('/families/:familyId/tasks', (req, res) => {
     return;
   }
 
+  const taskRecurrence = recurrence === 'daily' ? 'daily' : 'one-time';
+  if (!validTaskDeadline(deadline, taskRecurrence)) {
+    res.status(400).json({
+      error: taskRecurrence === 'daily'
+        ? 'Daily task deadline must use HH:mm.'
+        : 'Task deadline must be a valid date and time.',
+    });
+    return;
+  }
+
   const task: Task = {
     _id: generateId(),
     familyId,
@@ -198,9 +252,9 @@ apiRouter.post('/families/:familyId/tasks', (req, res) => {
     description: description?.trim() || '',
     categoryId: categoryId || '',
     points: Math.max(1, Number(points) || 10),
-    bonusPoints: Math.max(0, Number(bonusPoints) || 0),
+    bonusPoints: deadline ? Math.max(0, Number(bonusPoints) || 0) : 0,
     deadline: deadline || undefined,
-    recurrence: recurrence === 'daily' ? 'daily' : 'one-time',
+    recurrence: taskRecurrence,
     status: 'backlog',
     verificationStatus: 'none',
     isSuggestion: false,
@@ -275,11 +329,21 @@ apiRouter.patch('/families/:familyId/tasks/:taskId/approve-suggestion', (req, re
     categoryId?: string;
   };
 
+  const taskRecurrence = recurrence === 'daily' ? 'daily' : 'one-time';
+  if (!validTaskDeadline(deadline, taskRecurrence)) {
+    res.status(400).json({
+      error: taskRecurrence === 'daily'
+        ? 'Daily task deadline must use HH:mm.'
+        : 'Task deadline must be a valid date and time.',
+    });
+    return;
+  }
+
   task.isSuggestion = false;
   task.points = Math.max(1, Number(points) || 10);
-  task.bonusPoints = Math.max(0, Number(bonusPoints) || 0);
+  task.bonusPoints = deadline ? Math.max(0, Number(bonusPoints) || 0) : 0;
   task.deadline = deadline || undefined;
-  task.recurrence = recurrence === 'daily' ? 'daily' : 'one-time';
+  task.recurrence = taskRecurrence;
   if (categoryId) task.categoryId = categoryId;
   task.status = 'backlog';
   task.verificationStatus = 'none';
@@ -358,13 +422,21 @@ apiRouter.patch('/families/:familyId/tasks/:taskId/confirm', (req, res) => {
   }
 
   const completedTime = task.completedAt ? new Date(task.completedAt) : new Date();
+  const taskDeadline = getTaskDeadline(task, completedTime);
   const finishedBeforeDeadline =
-    Boolean(task.deadline) &&
+    taskDeadline !== undefined &&
     task.bonusPoints > 0 &&
-    completedTime.getTime() <= new Date(task.deadline!).getTime();
+    completedTime.getTime() <= taskDeadline.getTime();
 
   const earnedBonus = finishedBeforeDeadline ? task.bonusPoints : 0;
-  const totalEarned = task.points + earnedBonus;
+  const levelBonus =
+    family.level === 2 && task.points > 15
+      ? 2
+      : family.level === 3
+        ? 1
+        : 0;
+  const totalEarned = task.points + earnedBonus + levelBonus;
+  const earnedExperience = Math.floor(totalEarned / 10);
 
   task.status = 'done';
   task.verificationStatus = 'confirmed';
@@ -373,6 +445,8 @@ apiRouter.patch('/families/:familyId/tasks/:taskId/confirm', (req, res) => {
 
   family.childPoints += totalEarned;
   family.totalPointsEarned += totalEarned;
+  family.experiencePoints += earnedExperience;
+  family.level = Math.max(family.level, levelForExperience(family.experiencePoints));
 
   const category = store.data.categories.find((c) => c._id === task.categoryId);
   const historyEntry: HistoryEntry = {
@@ -384,6 +458,8 @@ apiRouter.patch('/families/:familyId/tasks/:taskId/confirm', (req, res) => {
     categoryIcon: category?.icon,
     pointsDelta: totalEarned,
     bonusPoints: earnedBonus,
+    levelBonusPoints: levelBonus,
+    experienceDelta: earnedExperience,
     dateKey: getTodayDateKey(),
     timestamp: new Date().toISOString(),
   };
@@ -391,7 +467,108 @@ apiRouter.patch('/families/:familyId/tasks/:taskId/confirm', (req, res) => {
   store.data.history.push(historyEntry);
   store.save();
 
-  res.json({ task, earnedBonus, totalEarned, childPoints: family.childPoints });
+  res.json({
+    task,
+    earnedBonus,
+    levelBonus,
+    earnedExperience,
+    totalEarned,
+    childPoints: family.childPoints,
+  });
+});
+
+// Child spends any positive amount of balance points to earn experience
+apiRouter.post('/families/:familyId/level-up', (req, res) => {
+  const { familyId } = req.params;
+  const { points } = req.body as { points?: number };
+  const family = store.data.families.find((item) => item._id === familyId);
+
+  if (!family) {
+    res.status(404).json({ error: 'Family not found.' });
+    return;
+  }
+
+  if (!Number.isSafeInteger(points) || Number(points) <= 0) {
+    res.status(400).json({ error: 'Points must be a positive whole number.' });
+    return;
+  }
+  const amount = Number(points);
+  if (amount > family.childPoints) {
+    res.status(400).json({ error: 'Cannot spend more points than are available.' });
+    return;
+  }
+
+  const previousLevel = family.level;
+  family.childPoints -= amount;
+  family.experiencePoints += amount;
+  family.level = Math.max(family.level, levelForExperience(family.experiencePoints));
+
+  const historyEntry: HistoryEntry = {
+    _id: generateId(),
+    familyId,
+    type: 'experience_purchased',
+    title: 'Spent points for experience',
+    experienceDelta: amount,
+    pointsDelta: -amount,
+    dateKey: getTodayDateKey(),
+    timestamp: new Date().toISOString(),
+  };
+  store.data.history.push(historyEntry);
+  if (family.level > previousLevel) {
+    store.data.history.push({
+      _id: generateId(),
+      familyId,
+      type: 'level_up',
+      level: family.level,
+      title: `Level ${family.level}`,
+      pointsDelta: 0,
+      dateKey: getTodayDateKey(),
+      timestamp: new Date().toISOString(),
+    });
+  }
+  store.save();
+
+  res.json({
+    level: family.level,
+    childPoints: family.childPoints,
+    experiencePoints: family.experiencePoints,
+    spentPoints: amount,
+    levelsGained: family.level - previousLevel,
+  });
+});
+
+// Parent adds bonus points to the child's balance
+apiRouter.post('/families/:familyId/points/award', (req, res) => {
+  const { familyId } = req.params;
+  const { points } = req.body as { points?: number };
+  const family = store.data.families.find((item) => item._id === familyId);
+
+  if (!family) {
+    res.status(404).json({ error: 'Family not found.' });
+    return;
+  }
+  if (!Number.isSafeInteger(points) || Number(points) <= 0) {
+    res.status(400).json({ error: 'Points must be a positive whole number.' });
+    return;
+  }
+
+  const amount = Number(points);
+  family.childPoints += amount;
+  family.totalPointsEarned += amount;
+
+  const historyEntry: HistoryEntry = {
+    _id: generateId(),
+    familyId,
+    type: 'points_awarded',
+    title: 'Points added by parent',
+    pointsDelta: amount,
+    dateKey: getTodayDateKey(),
+    timestamp: new Date().toISOString(),
+  };
+  store.data.history.push(historyEntry);
+  store.save();
+
+  res.json({ childPoints: family.childPoints, totalPointsEarned: family.totalPointsEarned });
 });
 
 // Delete a task or decline a suggestion
@@ -454,7 +631,7 @@ apiRouter.delete('/families/:familyId/rewards/:rewardId', (req, res) => {
   res.json({ deleted: true });
 });
 
-// Child claims a reward
+// Child requests a reward
 apiRouter.post('/families/:familyId/rewards/:rewardId/claim', (req, res) => {
   const { familyId, rewardId } = req.params;
   const family = store.data.families.find((f) => f._id === familyId);
@@ -472,20 +649,81 @@ apiRouter.post('/families/:familyId/rewards/:rewardId/claim', (req, res) => {
     return;
   }
 
-  family.childPoints -= reward.costPoints;
+  const existingClaim = store.data.rewardClaims.find(
+    (claim) =>
+      claim.familyId === familyId &&
+      claim.rewardId === rewardId &&
+      claim.status === 'pending'
+  );
+  if (existingClaim) {
+    res.status(409).json({ error: 'This reward is already awaiting approval.' });
+    return;
+  }
 
-  const historyEntry: HistoryEntry = {
+  const claim: RewardClaim = {
     _id: generateId(),
     familyId,
-    type: 'reward_claimed',
-    title: `${reward.icon} ${reward.title}`,
-    pointsDelta: -reward.costPoints,
-    dateKey: getTodayDateKey(),
-    timestamp: new Date().toISOString(),
+    rewardId,
+    title: reward.title,
+    icon: reward.icon,
+    costPoints: reward.costPoints,
+    requestedAt: new Date().toISOString(),
+    status: 'pending',
   };
 
-  store.data.history.push(historyEntry);
+  store.data.rewardClaims.push(claim);
   store.save();
 
-  res.json({ claimed: true, childPoints: family.childPoints, historyEntry });
+  res.status(201).json({ requested: true, claim });
+});
+
+// Parent approves or rejects a child's reward request
+apiRouter.patch('/families/:familyId/reward-claims/:claimId', (req, res) => {
+  const { familyId, claimId } = req.params;
+  const { action } = req.body as { action?: 'approve' | 'reject' };
+  const family = store.data.families.find((f) => f._id === familyId);
+  const claim = store.data.rewardClaims.find(
+    (item) =>
+      item._id === claimId &&
+      item.familyId === familyId &&
+      item.status === 'pending'
+  );
+
+  if (!family || !claim) {
+    res.status(404).json({ error: 'Family or pending reward request not found.' });
+    return;
+  }
+  if (action !== 'approve' && action !== 'reject') {
+    res.status(400).json({ error: 'Invalid reward request action.' });
+    return;
+  }
+
+  if (action === 'approve') {
+    if (family.childPoints < claim.costPoints) {
+      res.status(400).json({ error: 'Not enough points to approve this reward.' });
+      return;
+    }
+
+    family.childPoints -= claim.costPoints;
+    claim.status = 'approved';
+
+    const historyEntry: HistoryEntry = {
+      _id: generateId(),
+      familyId,
+      type: 'reward_claimed',
+      title: `${claim.icon} ${claim.title}`,
+      pointsDelta: -claim.costPoints,
+      dateKey: getTodayDateKey(),
+      timestamp: new Date().toISOString(),
+    };
+    store.data.history.push(historyEntry);
+    store.save();
+
+    res.json({ claim, childPoints: family.childPoints, historyEntry });
+    return;
+  }
+
+  claim.status = 'rejected';
+  store.save();
+  res.json({ claim });
 });

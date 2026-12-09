@@ -19,9 +19,14 @@ interface TaskCardProps {
   onDelete: (taskId: string) => void;
 }
 
-function formatDeadline(iso: string | undefined, locale: string): string | null {
-  if (!iso) return null;
-  const d = new Date(iso);
+function formatDeadline(
+  deadline: string | undefined,
+  recurrence: Task['recurrence'],
+  locale: string
+): string | null {
+  if (!deadline) return null;
+  if (recurrence === 'daily' && /^\d{2}:\d{2}$/.test(deadline)) return deadline;
+  const d = new Date(deadline);
   if (Number.isNaN(d.getTime())) return null;
   return d.toLocaleString(locale, {
     month: 'short',
@@ -40,7 +45,7 @@ export function TaskCard({
   onDelete,
 }: TaskCardProps) {
   const { t, locale, translateCategoryName } = useI18n();
-  const deadlineStr = formatDeadline(task.deadline, locale);
+  const deadlineStr = formatDeadline(task.deadline, task.recurrence, locale);
   const isConfirmed = task.verificationStatus === 'confirmed';
   const isPending = task.verificationStatus === 'pending';
 

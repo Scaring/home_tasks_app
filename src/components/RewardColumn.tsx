@@ -5,6 +5,7 @@ import { useI18n } from '../i18n';
 interface RewardColumnProps {
   rewards: Reward[];
   childPoints: number;
+  pendingRewardIds: string[];
   role: MemberRole;
   onClaim: (rewardId: string) => void;
   onDelete: (rewardId: string) => void;
@@ -14,6 +15,7 @@ interface RewardColumnProps {
 export function RewardColumn({
   rewards,
   childPoints,
+  pendingRewardIds,
   role,
   onClaim,
   onDelete,
@@ -45,6 +47,7 @@ export function RewardColumn({
         rewards.map((reward) => {
           const pct = Math.min(100, Math.round((childPoints / reward.costPoints) * 100));
           const canAfford = childPoints >= reward.costPoints;
+          const isPending = pendingRewardIds.includes(reward._id);
 
           return (
             <div key={reward._id} className="reward-card">
@@ -96,15 +99,18 @@ export function RewardColumn({
 
               {role === 'child' && (
                 <button
-                  className={`btn btn-sm ${canAfford ? 'btn-success' : 'btn-ghost'}`}
-                  disabled={!canAfford}
+                  className={`btn btn-sm ${canAfford && !isPending ? 'btn-success' : 'btn-ghost'}`}
+                  disabled={!canAfford || isPending}
                   onClick={() => onClaim(reward._id)}
                 >
-                  {canAfford
-                    ? t('claimReward')
+                  {isPending
+                    ? t('rewardPendingApproval')
+                    : canAfford
+                      ? t('claimReward')
                     : t('needMorePts', { n: reward.costPoints - childPoints })}
                 </button>
               )}
+
             </div>
           );
         })

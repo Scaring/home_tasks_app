@@ -1,0 +1,15 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": ["_id", "familyId", "name", "icon", "color", "isDefault"],
+    "additionalProperties": false,
+    "properties": {
+      "_id": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+      "familyId": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+      "name": { "bsonType": "string", "minLength": 1 },
+      "icon": { "bsonType": "string", "minLength": 1 },
+      "color": { "bsonType": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+      "isDefault": { "bsonType": "bool" }
+    }
+  }
+}
