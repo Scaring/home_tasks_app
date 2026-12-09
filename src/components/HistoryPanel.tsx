@@ -1,0 +1,77 @@
+import { Calendar } from 'lucide-react';
+import type { HistoryEntry } from '../../shared/types';
+import { useI18n } from '../i18n';
+
+interface HistoryPanelProps {
+  history: HistoryEntry[];
+  todayDateKey: string;
+}
+
+export function HistoryPanel({ history, todayDateKey }: HistoryPanelProps) {
+  const { t, locale, translateCategoryName } = useI18n();
+
+  const grouped = history.reduce<Record<string, HistoryEntry[]>>((acc, item) => {
+    if (!acc[item.dateKey]) acc[item.dateKey] = [];
+    acc[item.dateKey].push(item);
+    return acc;
+  }, {});
+
+  const sortedDates = Object.keys(grouped).sort((a, b) => b.localeCompare(a));
+
+  if (sortedDates.length === 0) {
+    return (
+      <div className="history-panel">
+        <div className="col-empty">{t('emptyHistory')}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="history-panel">
+      {sortedDates.map((dateKey) => {
+        const isToday = dateKey === todayDateKey;
+        const label = isToday
+          ? `${t('today')} (${dateKey})`
+          : new Date(`${dateKey}T12:00:00`).toLocaleDateString(locale, {
+              weekday: 'long',
+              month: 'short',
+              day: 'numeric',
+            });
+
+        return (
+          <div key={dateKey} className="history-day">
+            <h4 style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Calendar size={14} /> {label}
+            </h4>
+            {grouped[dateKey].map((entry) => (
+              <div key={entry._id} className="history-row">
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
+                    {entry.type === 'task_completed' ? '✅ ' : '🎁 '}
+                    {entry.title}
+                  </div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                    {entry.categoryIcon && entry.categoryName
+                      ? `${entry.categoryIcon} ${translateCategoryName(entry.categoryName)} • `
+                      : ''}
+                    {new Date(entry.timestamp).toLocaleTimeString(locale, {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                    {entry.bonusPoints
+                      ? ` • ${t('includesBonus', { n: entry.bonusPoints })}`
+                      : ''}
+                  </div>
+                </div>
+                <span className={entry.pointsDelta >= 0 ? 'delta-pos' : 'delta-neg'}>
+                  {entry.pointsDelta >= 0 ? `+${entry.pointsDelta}` : entry.pointsDelta}{' '}
+                  {t('pts')}
+                </span>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
