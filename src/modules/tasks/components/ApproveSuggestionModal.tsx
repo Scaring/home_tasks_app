@@ -1,0 +1,204 @@
+/**
+ * Modal dialog allowing parents to review a child's suggested task,
+ * estimate its point value, optionally configure recurrence/deadline/bonus,
+ * and promote it to the active Backlog column.
+ */
+
+import { useState, type FormEvent } from 'react';
+import { X } from 'lucide-react';
+import type { Category, Task, TaskRecurrence } from '../../../../shared/types';
+import { useI18n } from '../../../i18n';
+
+interface ApproveSuggestionModalProps {
+  suggestion: Task;
+  categories: Category[];
+  onClose: () => void;
+  onApprove: (
+    taskId: string,
+    payload: {
+      points: number;
+      bonusPoints: number;
+      deadline?: string;
+      recurrence: TaskRecurrence;
+      categoryId: string;
+    }
+  ) => Promise<void>;
+}
+
+export function ApproveSuggestionModal({
+  suggestion,
+  categories,
+  onClose,
+  onApprove,
+}: ApproveSuggestionModalProps) {
+  const { t, translateCategoryName } = useI18n();
+  const [points, setPoints] = useState(15);
+  const [bonusPoints, setBonusPoints] = useState(0);
+  const [deadline, setDeadline] = useState('');
+  const [deadlineEnabled, setDeadlineEnabled] = useState(false);
+  const [recurrence, setRecurrence] = useState<TaskRecurrence>('one-time');
+  const [categoryId, setCategoryId] = useState(
+    suggestion.categoryId || categories[0]?._id || ''
+  );
+  const [saving, setSaving] = useState(false);
+
+  const handleRecurrenceChange = (nextRecurrence: TaskRecurrence) => {
+    setRecurrence(nextRecurrence);
+    setDeadline('');
+    setBonusPoints(0);
+  };
+
+  const handleDeadlineEnabledChange = (enabled: boolean) => {
+    setDeadlineEnabled(enabled);
+    if (!enabled) {
+      setDeadline('');
+      setBonusPoints(0);
+    }
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await onApprove(suggestion._id, {
+        points,
+        bonusPoints: deadline ? bonusPoints : 0,
+        deadline: deadline
+          ? recurrence === 'daily'
+            ? deadline
+            : new Date(deadline).toISOString()
+          : undefined,
+        recurrence,
+        categoryId,
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2>{t('approveSuggestionTitle')}</h2>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+
+        <div
+          style={{
+            background: '#f5f3ff',
+            border: '1px solid #ddd6fe',
+            borderRadius: 10,
+            padding: 12,
+            marginBottom: 14,
+          }}
+        >
+          <div style={{ fontWeight: 800 }}>{suggestion.title}</div>
+          {suggestion.description && (
+            <div
+              style={{
+                fontSize: '0.84rem',
+                color: 'var(--text-muted)',
+                marginTop: 4,
+              }}
+            >
+              {suggestion.description}
+            </div>
+          )}
+        </div>
+
+        <form className="form-grid" onSubmit={handleSubmit}>
+          <div className="form-row">
+            <div className="field">
+              <label>{t('estimatedPoints')}</label>
+              <input
+                type="number"
+                min={1}
+                value={points}
+                onChange={(e) => setPoints(Number(e.target.value))}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="form-row">
+            <div className="field">
+              <label>{t('category')}</label>
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+              >
+                {categories.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.icon} {translateCategoryName(c.name)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label>{t('frequency')}</label>
+              <select
+                value={recurrence}
+                onChange={(e) =>
+                  handleRecurrenceChange(e.target.value as TaskRecurrence)
+                }
+              >
+                <option value="one-time">{t('oneTimeTask')}</option>
+                <option value="daily">{t('dailyTask')}</option>
+              </select>
+            </div>
+          </div>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={deadlineEnabled}
+              onChange={(e) => handleDeadlineEnabledChange(e.target.checked)}
+            />
+            {t('setDeadline')}
+          </label>
+          {deadlineEnabled && (
+            <>
+              <div className="field">
+                <label>
+                  {t(
+                    recurrence === 'daily'
+                      ? 'dailyDeadlineOptional'
+                      : 'deadlineShort'
+                  )}
+                </label>
+                <input
+                  type={recurrence === 'daily' ? 'time' : 'datetime-local'}
+                  value={deadline}
+                  onChange={(e) => setDeadline(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label>{t('earlyBirdShort')}</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={bonusPoints}
+                  onChange={(e) => setBonusPoints(Number(e.target.value))}
+                />
+              </div>
+            </>
+          )}
+
+          <div className="modal-footer">
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              {t('cancel')}
+            </button>
+            <button type="submit" className="btn btn-success" disabled={saving}>
+              {saving ? t('approving') : t('approveToBacklog')}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

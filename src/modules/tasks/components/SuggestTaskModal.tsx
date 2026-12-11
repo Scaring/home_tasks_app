@@ -1,7 +1,12 @@
+/**
+ * Modal dialog allowing the child to suggest an extra task
+ * for parents to review, estimate points for, and approve into Backlog.
+ */
+
 import { useState, type FormEvent } from 'react';
 import { Lightbulb, X } from 'lucide-react';
-import type { Category } from '../../shared/types';
-import { useI18n } from '../i18n';
+import type { Category } from '../../../../shared/types';
+import { useI18n } from '../../../i18n';
 
 interface SuggestTaskModalProps {
   categories: Category[];

@@ -1,6 +1,11 @@
+/**
+ * Modal dialog prompting for the optional Parent PIN before unlocking
+ * parent management controls on a family's board.
+ */
+
 import { useState, type FormEvent } from 'react';
 import { Lock, X } from 'lucide-react';
-import { useI18n } from '../i18n';
+import { useI18n } from '../../../i18n';
 
 interface PinModalProps {
   familyName: string;
@@ -32,7 +37,11 @@ export function PinModal({ familyName, onClose, onVerify }: PinModalProps) {
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" style={{ maxWidth: 360 }} onClick={(e) => e.stopPropagation()}>
+      <div
+        className="modal-card"
+        style={{ maxWidth: 360 }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
           <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Lock size={18} /> {t('parentAccess')}

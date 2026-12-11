@@ -1,6 +1,10 @@
+/**
+ * Modal dialog for creating a new family group (1–2 parents, 1 child, optional PIN).
+ */
+
 import { useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
-import { useI18n } from '../i18n';
+import { useI18n } from '../../../i18n';
 
 interface FamilyModalProps {
   onClose: () => void;
@@ -24,6 +28,7 @@ export function FamilyModal({ onClose, onCreate }: FamilyModalProps) {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  /** Validates member inputs and delegates creation to the parent handler. */
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');

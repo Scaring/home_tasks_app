@@ -1,6 +1,12 @@
+/**
+ * History timeline panel.
+ * Groups all completed tasks, claimed rewards, parent point awards, XP purchases,
+ * and level-ups by calendar date (`todayDateKey` first, then previous days descending).
+ */
+
 import { Calendar } from 'lucide-react';
-import type { HistoryEntry } from '../../shared/types';
-import { useI18n } from '../i18n';
+import type { HistoryEntry } from '../../../../shared/types';
+import { useI18n } from '../../../i18n';
 
 interface HistoryPanelProps {
   history: HistoryEntry[];
@@ -10,6 +16,7 @@ interface HistoryPanelProps {
 export function HistoryPanel({ history, todayDateKey }: HistoryPanelProps) {
   const { t, locale, translateCategoryName } = useI18n();
 
+  // Group history entries by YYYY-MM-DD date key
   const grouped = history.reduce<Record<string, HistoryEntry[]>>((acc, item) => {
     if (!acc[item.dateKey]) acc[item.dateKey] = [];
     acc[item.dateKey].push(item);
@@ -53,13 +60,15 @@ export function HistoryPanel({ history, todayDateKey }: HistoryPanelProps) {
                         ? `🎁 ${entry.title}`
                         : entry.type === 'points_awarded'
                           ? `⭐ ${t('pointsAddedByParent')}`
-                            : entry.type === 'experience_purchased'
-                              ? `✨ ${t('experiencePurchased')}`
-                              : `🏆 ${t('level')} ${entry.level}`}
+                          : entry.type === 'experience_purchased'
+                            ? `✨ ${t('experiencePurchased')}`
+                            : `🏆 ${t('level')} ${entry.level}`}
                   </div>
                   <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
                     {entry.categoryIcon && entry.categoryName
-                      ? `${entry.categoryIcon} ${translateCategoryName(entry.categoryName)} • `
+                      ? `${entry.categoryIcon} ${translateCategoryName(
+                          entry.categoryName
+                        )} • `
                       : ''}
                     {new Date(entry.timestamp).toLocaleTimeString(locale, {
                       hour: '2-digit',
@@ -69,15 +78,23 @@ export function HistoryPanel({ history, todayDateKey }: HistoryPanelProps) {
                       ? ` • ${t('includesBonus', { n: entry.bonusPoints })}`
                       : ''}
                     {entry.levelBonusPoints
-                      ? ` • ${t('includesLevelBonus', { n: entry.levelBonusPoints })}`
+                      ? ` • ${t('includesLevelBonus', {
+                          n: entry.levelBonusPoints,
+                        })}`
                       : ''}
                     {entry.experienceDelta
-                      ? ` • ${t('experiencePoints', { points: entry.experienceDelta })}`
+                      ? ` • ${t('experiencePoints', {
+                          points: entry.experienceDelta,
+                        })}`
                       : ''}
                   </div>
                 </div>
-                <span className={entry.pointsDelta >= 0 ? 'delta-pos' : 'delta-neg'}>
-                  {entry.pointsDelta >= 0 ? `+${entry.pointsDelta}` : entry.pointsDelta}{' '}
+                <span
+                  className={entry.pointsDelta >= 0 ? 'delta-pos' : 'delta-neg'}
+                >
+                  {entry.pointsDelta >= 0
+                    ? `+${entry.pointsDelta}`
+                    : entry.pointsDelta}{' '}
                   {t('pts')}
                 </span>
               </div>
