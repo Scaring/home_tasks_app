@@ -1,3 +1,9 @@
+/**
+ * Kanban ticket card representing an active quest in Backlog, In Progress, or Done.
+ * Adapts available action buttons based on the task's current column,
+ * verification status, and the viewer's role (`child` vs `parent`).
+ */
+
 import {
   ArrowLeft,
   ArrowRight,
@@ -7,8 +13,8 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import type { Category, MemberRole, Task, TaskStatus } from '../../shared/types';
-import { useI18n } from '../i18n';
+import type { Category, MemberRole, Task, TaskStatus } from '../../../../shared/types';
+import { useI18n } from '../../../i18n';
 
 interface TaskCardProps {
   task: Task;
@@ -19,6 +25,7 @@ interface TaskCardProps {
   onDelete: (taskId: string) => void;
 }
 
+/** Formats daily `HH:mm` deadlines directly and one-time ISO deadlines using the active locale. */
 function formatDeadline(
   deadline: string | undefined,
   recurrence: Task['recurrence'],
@@ -94,12 +101,18 @@ export function TaskCard({
           </span>
         )}
         {isPending && (
-          <span className="meta-chip" style={{ color: '#b45309', borderColor: '#fcd34d' }}>
+          <span
+            className="meta-chip"
+            style={{ color: '#b45309', borderColor: '#fcd34d' }}
+          >
             ⏳ {t('waitingParent')}
           </span>
         )}
         {isConfirmed && (
-          <span className="meta-chip" style={{ color: '#047857', borderColor: '#6ee7b7' }}>
+          <span
+            className="meta-chip"
+            style={{ color: '#047857', borderColor: '#6ee7b7' }}
+          >
             <CheckCircle2 size={12} /> {t('confirmed')}
             {task.bonusAwarded ? ` ${t('bonusAwarded')}` : ''}
           </span>

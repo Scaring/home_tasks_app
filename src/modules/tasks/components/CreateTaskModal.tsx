@@ -1,0 +1,192 @@
+/**
+ * Modal dialog allowing parents to create a new quest (one-time or daily)
+ * with optional deadline and early-bird bonus points.
+ */
+
+import { useState, type FormEvent } from 'react';
+import { X } from 'lucide-react';
+import type { Category, TaskRecurrence } from '../../../../shared/types';
+import { useI18n } from '../../../i18n';
+
+interface CreateTaskModalProps {
+  categories: Category[];
+  onClose: () => void;
+  onCreate: (payload: {
+    title: string;
+    description: string;
+    categoryId: string;
+    points: number;
+    bonusPoints: number;
+    deadline?: string;
+    recurrence: TaskRecurrence;
+  }) => Promise<void>;
+}
+
+export function CreateTaskModal({
+  categories,
+  onClose,
+  onCreate,
+}: CreateTaskModalProps) {
+  const { t, translateCategoryName } = useI18n();
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [categoryId, setCategoryId] = useState(categories[0]?._id || '');
+  const [points, setPoints] = useState(15);
+  const [bonusPoints, setBonusPoints] = useState(0);
+  const [deadline, setDeadline] = useState('');
+  const [deadlineEnabled, setDeadlineEnabled] = useState(false);
+  const [recurrence, setRecurrence] = useState<TaskRecurrence>('one-time');
+  const [saving, setSaving] = useState(false);
+
+  const handleRecurrenceChange = (nextRecurrence: TaskRecurrence) => {
+    setRecurrence(nextRecurrence);
+    setDeadline('');
+    setBonusPoints(0);
+  };
+
+  const handleDeadlineEnabledChange = (enabled: boolean) => {
+    setDeadlineEnabled(enabled);
+    if (!enabled) {
+      setDeadline('');
+      setBonusPoints(0);
+    }
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await onCreate({
+        title,
+        description,
+        categoryId,
+        points,
+        bonusPoints: deadline ? bonusPoints : 0,
+        deadline: deadline
+          ? recurrence === 'daily'
+            ? deadline
+            : new Date(deadline).toISOString()
+          : undefined,
+        recurrence,
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2>{t('createQuestTitle')}</h2>
+          <button className="btn btn-ghost btn-sm" onClick={onClose}>
+            <X size={16} />
+          </button>
+        </div>
+        <form className="form-grid" onSubmit={handleSubmit}>
+          <div className="field">
+            <label>{t('questTitle')}</label>
+            <input
+              placeholder={t('questTitlePlaceholder')}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              required
+            />
+          </div>
+          <div className="field">
+            <label>{t('description')}</label>
+            <textarea
+              placeholder={t('questDescPlaceholder')}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
+          <div className="form-row">
+            <div className="field">
+              <label>{t('category')}</label>
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+              >
+                {categories.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.icon} {translateCategoryName(c.name)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label>{t('frequency')}</label>
+              <select
+                value={recurrence}
+                onChange={(e) =>
+                  handleRecurrenceChange(e.target.value as TaskRecurrence)
+                }
+              >
+                <option value="one-time">{t('oneTimeTask')}</option>
+                <option value="daily">{t('dailyTask')}</option>
+              </select>
+            </div>
+          </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={deadlineEnabled}
+              onChange={(e) => handleDeadlineEnabledChange(e.target.checked)}
+            />
+            {t('setDeadline')}
+          </label>
+          <div className="form-row">
+            <div className="field">
+              <label>{t('rewardPoints')}</label>
+              <input
+                type="number"
+                min={1}
+                value={points}
+                onChange={(e) => setPoints(Number(e.target.value))}
+                required
+              />
+            </div>
+          </div>
+          {deadlineEnabled && (
+            <>
+              <div className="field">
+                <label>
+                  {t(
+                    recurrence === 'daily'
+                      ? 'dailyDeadlineOptional'
+                      : 'deadlineOptional'
+                  )}
+                </label>
+                <input
+                  type={recurrence === 'daily' ? 'time' : 'datetime-local'}
+                  value={deadline}
+                  onChange={(e) => setDeadline(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field">
+                <label>{t('earlyBirdBonus')}</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={bonusPoints}
+                  onChange={(e) => setBonusPoints(Number(e.target.value))}
+                />
+              </div>
+            </>
+          )}
+          <div className="modal-footer">
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              {t('cancel')}
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? t('creating') : t('createQuestBtn')}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

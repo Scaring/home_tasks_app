@@ -1,6 +1,12 @@
+/**
+ * Fourth board column: Rewards.
+ * Displays prizes the child is working toward, live progress bars relative to
+ * their current point balance, child claim buttons, and parent add/delete actions.
+ */
+
 import { Gift, Plus, Trash2 } from 'lucide-react';
-import type { MemberRole, Reward } from '../../shared/types';
-import { useI18n } from '../i18n';
+import type { MemberRole, Reward } from '../../../../shared/types';
+import { useI18n } from '../../../i18n';
 
 interface RewardColumnProps {
   rewards: Reward[];
@@ -45,7 +51,10 @@ export function RewardColumn({
         </div>
       ) : (
         rewards.map((reward) => {
-          const pct = Math.min(100, Math.round((childPoints / reward.costPoints) * 100));
+          const pct = Math.min(
+            100,
+            Math.round((childPoints / reward.costPoints) * 100)
+          );
           const canAfford = childPoints >= reward.costPoints;
           const isPending = pendingRewardIds.includes(reward._id);
 
@@ -89,7 +98,8 @@ export function RewardColumn({
                 >
                   <span>{t('progress')}</span>
                   <span>
-                    {Math.min(childPoints, reward.costPoints)} / {reward.costPoints} {t('pts')} ({pct}%)
+                    {Math.min(childPoints, reward.costPoints)} /{' '}
+                    {reward.costPoints} {t('pts')} ({pct}%)
                   </span>
                 </div>
                 <div className="progress-track">
@@ -99,7 +109,9 @@ export function RewardColumn({
 
               {role === 'child' && (
                 <button
-                  className={`btn btn-sm ${canAfford && !isPending ? 'btn-success' : 'btn-ghost'}`}
+                  className={`btn btn-sm ${
+                    canAfford && !isPending ? 'btn-success' : 'btn-ghost'
+                  }`}
                   disabled={!canAfford || isPending}
                   onClick={() => onClaim(reward._id)}
                 >
@@ -107,10 +119,9 @@ export function RewardColumn({
                     ? t('rewardPendingApproval')
                     : canAfford
                       ? t('claimReward')
-                    : t('needMorePts', { n: reward.costPoints - childPoints })}
+                      : t('needMorePts', { n: reward.costPoints - childPoints })}
                 </button>
               )}
-
             </div>
           );
         })
