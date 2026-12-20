@@ -16,7 +16,7 @@ So the app is effectively unauthenticated. This proposal adds real identity with
 - **Family = tenant.** Every record is scoped by `familyId`. The server checks membership on every request, not just on login.
 - **Parent account:** email + password. Created on registration, which also creates the family. Password hashed with argon2id (fallback: bcrypt cost ≥ 12).
 - **Second parent:** invited from the first parent's account via a one-time invite link or 8-character code, valid 48h, single use.
-- **Child profile:** no email, no password. Created by a parent. The child signs in on the family device with a **4–6 digit child PIN** (hashed) or by picking their avatar and entering the PIN. Parent can reset it.
+- **Child profile:** no email, no password. Created by a parent. Optional **phone number** as the child's access identifier (stored normalized, E.164). The child signs in with phone number + **own 4–6 digit PIN** (hashed). Each child has a separate PIN. Parent can reset a child's PIN from the parent account.
 - **Parent PIN:** kept for sensitive actions (approve rewards, change points, edit members). Stored hashed, not plaintext. Replaces the current `parentPin` field.
 
 ## Sessions
@@ -45,7 +45,7 @@ So the app is effectively unauthenticated. This proposal adds real identity with
 
 - `POST /api/auth/register` — parent + family
 - `POST /api/auth/login` — parent email/password
-- `POST /api/auth/child-login` — family + child id + child PIN
+- `POST /api/auth/child-login` — child phone number + child PIN (PIN is per child)
 - `POST /api/auth/logout`
 - `GET  /api/auth/me`
 - `POST /api/families/:id/invites` — create parent invite (parent only)
@@ -59,9 +59,9 @@ So the app is effectively unauthenticated. This proposal adds real identity with
 2. Optional: invite second parent (copy code/link).
 3. Land on child board or parent board.
 
-## Open questions for the owner
+## Decisions (confirmed by owner)
 
-1. Are children allowed to have their own email later (e.g. teens)? Default in this proposal: no.
-2. Keep one shared device login per family, or each child signs in separately? Default: separate child PIN per child.
-3. Is email verification required for the MVP? Default: no (LAN-only app); add when deployed publicly.
-4. Is a password reset needed for parents in the MVP? Default: no, reset via the second parent or manual DB edit.
+1. Children have no email. They sign in by phone number + their own PIN. Email for children is not planned.
+2. Each child has a separate PIN.
+3. No email verification in the MVP. Add later.
+4. No password reset in the MVP. Recovery is via the second parent or a manual DB edit.
