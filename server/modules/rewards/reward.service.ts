@@ -10,7 +10,7 @@ import type { HistoryEntry, Reward, RewardClaim } from '../../../shared/types.ts
 
 export const rewardService = {
   /** Parent creates a new reward in the Rewards column. */
-  createReward(
+  async createReward(
     familyId: string,
     input: {
       title?: string;
@@ -18,7 +18,7 @@ export const rewardService = {
       costPoints?: number;
       icon?: string;
     }
-  ): Reward {
+  ): Promise<Reward> {
     if (!input.title?.trim()) {
       throw new HttpError(400, 'Reward title is required.');
     }
@@ -34,12 +34,12 @@ export const rewardService = {
     };
 
     store.data.rewards.push(reward);
-    store.save();
+    await store.save();
     return reward;
   },
 
   /** Parent deletes an existing reward. */
-  deleteReward(familyId: string, rewardId: string): { deleted: boolean } {
+  async deleteReward(familyId: string, rewardId: string): Promise<{ deleted: boolean }> {
     const idx = store.data.rewards.findIndex(
       (r) => r._id === rewardId && r.familyId === familyId
     );
@@ -47,12 +47,12 @@ export const rewardService = {
       throw new HttpError(404, 'Reward not found.');
     }
     store.data.rewards.splice(idx, 1);
-    store.save();
+    await store.save();
     return { deleted: true };
   },
 
   /** Child requests to claim a reward (creates a pending RewardClaim for parent review). */
-  requestClaim(familyId: string, rewardId: string) {
+  async requestClaim(familyId: string, rewardId: string) {
     const family = store.data.families.find((f) => f._id === familyId);
     const reward = store.data.rewards.find(
       (r) => r._id === rewardId && r.familyId === familyId
@@ -87,7 +87,7 @@ export const rewardService = {
     };
 
     store.data.rewardClaims.push(claim);
-    store.save();
+    await store.save();
 
     return { requested: true, claim };
   },
@@ -96,7 +96,7 @@ export const rewardService = {
    * Parent approves or rejects a pending reward claim.
    * Approving deducts `costPoints` from the child's balance and logs a `reward_claimed` entry.
    */
-  decideClaim(
+  async decideClaim(
     familyId: string,
     claimId: string,
     action?: 'approve' | 'reject'
@@ -134,13 +134,13 @@ export const rewardService = {
         timestamp: new Date().toISOString(),
       };
       store.data.history.push(historyEntry);
-      store.save();
+      await store.save();
 
       return { claim, childPoints: family.childPoints, historyEntry };
     }
 
     claim.status = 'rejected';
-    store.save();
+    await store.save();
     return { claim };
   },
 };

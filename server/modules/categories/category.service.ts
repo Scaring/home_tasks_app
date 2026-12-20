@@ -9,10 +9,10 @@ import type { Category } from '../../../shared/types.ts';
 
 export const categoryService = {
   /** Creates a custom category scoped to a family. */
-  createCategory(
+  async createCategory(
     familyId: string,
     input: { name?: string; icon?: string; color?: string }
-  ): Category {
+  ): Promise<Category> {
     if (!input.name?.trim()) {
       throw new HttpError(400, 'Category name is required.');
     }
@@ -27,7 +27,7 @@ export const categoryService = {
     };
 
     store.data.categories.push(category);
-    store.save();
+    await store.save();
     return category;
   },
 };
