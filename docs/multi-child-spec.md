@@ -244,3 +244,29 @@ Child-facing rule: a child session sees only tasks, claims, history and balance 
 7. Frontend API clients and types.
 8. Frontend UI (sections 7.1–7.22), child route first, then parent view.
 9. Build, start, and manual check against acceptance criteria.
+
+## 11. Implementation highlights:
+
+1. Per-child points, XP, levels, tasks, claims, and history.
+2. Idempotent legacy MongoDB migration; second startup confirmed clean.
+3. Child CRUD endpoints, 1–6 validation, task grouping/assignment, reward isolation.
+4. Multi-child registration, child routes/selectors, task assignment, history filtering, and child badges.
+5. Updated schemas, seed data, APIs, and UI styles.
+
+## 12. Additional chenges:
+
+### Implemented settings functionality:
+1. Added settings icon after family members in BoardHeader.tsx.
+2. Moved language selection into settings for both children and parents.
+3. Parents can add, rename, and remove children in FamilyModal.tsx.
+4. Child rename is persisted through the existing API.
+5. Added English/Ukrainian translations and responsive styling.
+
+### Implemented reward logic:
+1. Added common, personalized, and group reward types.
+2. Common rewards are reserved by the first requesting child.
+3. Personalized rewards target one selected child.
+4. Group rewards require equal contributions from every child.
+5. Added child reward suggestions and parent approval/decline flow.
+6. Added reward type labels, contribution progress, validation, and translations.
+7. Added persistence schema and legacy data migration support.

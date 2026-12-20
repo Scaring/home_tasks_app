@@ -52,5 +52,10 @@ taskRouter.patch('/families/:familyId/tasks/:taskId/confirm', async (req, res) =
 
 // Delete a task or decline a suggestion
 taskRouter.delete('/families/:familyId/tasks/:taskId', async (req, res) => {
-  res.json(await taskService.deleteTask(req.params.familyId, req.params.taskId));
+  const scope = req.body?.scope ?? req.query.scope;
+  res.json(await taskService.deleteTask(
+    req.params.familyId,
+    req.params.taskId,
+    typeof scope === 'string' ? scope : 'child'
+  ));
 });

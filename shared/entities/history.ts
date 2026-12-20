@@ -14,6 +14,7 @@ export type HistoryEntryType =
 export interface HistoryEntry {
   _id: string;
   familyId: string;
+  childId?: string;
   type: HistoryEntryType;
   title: string;
   level?: number;

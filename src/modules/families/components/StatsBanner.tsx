@@ -5,29 +5,37 @@
  */
 
 import { CircleHelp, Trophy } from 'lucide-react';
-import type { FamilySummary, MemberRole } from '../../../../shared/types';
+import type {
+  ChildProfile,
+  FamilySummary,
+  MemberRole,
+} from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
 
 interface StatsBannerProps {
   family: FamilySummary;
+  child: ChildProfile;
   role: MemberRole;
   completedTodayCount: number;
   waitingApprovalCount: number;
+  onManageChildren?: () => void;
 }
 
 const XP_THRESHOLDS = [0, 500, 1500, 10000] as const;
 
 export function StatsBanner({
   family,
+  child,
   role,
   completedTodayCount,
   waitingApprovalCount,
+  onManageChildren,
 }: StatsBannerProps) {
   const { t } = useI18n();
 
   // Compute progress percentage within the current XP level bracket
-  const childLevel = family.level ?? 1;
-  const experiencePoints = family.experiencePoints ?? 0;
+  const childLevel = child.level;
+  const experiencePoints = child.experiencePoints;
   const xpLevelStart = XP_THRESHOLDS[childLevel - 1] ?? 10000;
   const xpLevelTarget = XP_THRESHOLDS[childLevel] ?? 10000;
   const xpProgress =
@@ -45,10 +53,10 @@ export function StatsBanner({
   return (
     <section className="stats-banner">
       <div className="player-info">
-        <div className="avatar-circle">{family.child.avatar}</div>
+        <div className="avatar-circle">{child.avatar}</div>
         <div>
           <h2 className="player-name">
-            {family.child.name}
+            {child.name}
             <span className="level-badge">
               <Trophy size={12} /> {t('level')} {childLevel}
             </span>
@@ -103,6 +111,18 @@ export function StatsBanner({
           <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
             {family.name} • {t('parentsLabel')}:{' '}
             {family.parents.map((p) => `${p.avatar} ${p.name}`).join(', ')}
+            {role === 'parent' && onManageChildren && (
+              <>
+                {' • '}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={onManageChildren}
+                >
+                  {t('manageChildren')}
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -110,7 +130,7 @@ export function StatsBanner({
       <div className="stats-pills">
         <div className="stat-pill gold">
           <div className="stat-pill-label">{t('availablePoints')}</div>
-          <div className="stat-pill-value">⭐ {family.childPoints}</div>
+          <div className="stat-pill-value">⭐ {child.childPoints}</div>
         </div>
         <div className="stat-pill">
           <div className="stat-pill-label">{t('completedToday')}</div>

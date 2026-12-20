@@ -1,7 +1,6 @@
 /**
  * Family entity types.
- * Represents a household group containing 1–2 parents, 1 child,
- * progression stats (points, XP, level), and optional parent PIN protection.
+ * Represents a household group containing 1–2 parents and 1–6 children.
  */
 
 export type MemberRole = 'parent' | 'child';
@@ -9,20 +8,29 @@ export type MemberRole = 'parent' | 'child';
 export interface FamilyMember {
   _id: string;
   name: string;
-  role: MemberRole;
+  role: 'parent';
   avatar: string;
+}
+
+export interface ChildProfile {
+  _id: string;
+  name: string;
+  role: 'child';
+  avatar: string;
+  phone?: string;
+  childPoints: number;
+  totalPointsEarned: number;
+  level: number;
+  experiencePoints: number;
+  createdAt: string;
 }
 
 export interface Family {
   _id: string;
   name: string;
-  parents: FamilyMember[]; // 1 or 2 parents
-  child: FamilyMember; // 1 child
+  parents: FamilyMember[];
+  children: ChildProfile[];
   parentPin?: string; // Optional PIN required to access Parent Dashboard
-  childPoints: number; // Current spendable point balance
-  totalPointsEarned: number; // Lifetime points earned
-  level: number; // Current game level (1–4)
-  experiencePoints: number; // Cumulative XP used for level progression
   createdAt: string;
 }
 

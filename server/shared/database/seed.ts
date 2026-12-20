@@ -103,12 +103,31 @@ export function buildSeedData(): DatabaseSchema {
       { _id: generateId(), name: 'Alex (Mom)', role: 'parent', avatar: '🦸‍♀️' },
       { _id: generateId(), name: 'Sam (Dad)', role: 'parent', avatar: '🦸‍♂️' },
     ],
-    child: { _id: generateId(), name: 'Leo', role: 'child', avatar: '🦊' },
+    children: [
+      {
+        _id: generateId(),
+        name: 'Leo',
+        role: 'child',
+        avatar: '🦊',
+        childPoints: 65,
+        totalPointsEarned: 145,
+        level: 1,
+        experiencePoints: 0,
+        createdAt: nowIso,
+      },
+      {
+        _id: generateId(),
+        name: 'Mia',
+        role: 'child',
+        avatar: '🦄',
+        childPoints: 0,
+        totalPointsEarned: 0,
+        level: 1,
+        experiencePoints: 0,
+        createdAt: nowIso,
+      },
+    ],
     parentPin: '1234',
-    childPoints: 65,
-    totalPointsEarned: 145,
-    level: 1,
-    experiencePoints: 0,
     createdAt: nowIso,
   };
 
@@ -119,6 +138,8 @@ export function buildSeedData(): DatabaseSchema {
     {
       _id: generateId(),
       familyId,
+      groupId: generateId(),
+      childId: family.children[0]._id,
       title: 'Finish Math Worksheet',
       description: 'Complete pages 14–15 and double-check answers.',
       categoryId: school._id,
@@ -135,6 +156,8 @@ export function buildSeedData(): DatabaseSchema {
     {
       _id: generateId(),
       familyId,
+      groupId: generateId(),
+      childId: family.children[0]._id,
       title: 'Make Bed & Tidy Desk',
       description: 'Quick morning room reset before school.',
       categoryId: home._id,
@@ -151,6 +174,8 @@ export function buildSeedData(): DatabaseSchema {
     {
       _id: generateId(),
       familyId,
+      groupId: generateId(),
+      childId: family.children[0]._id,
       title: '20 Minutes Soccer Dribbling',
       description: 'Practice cone drills in the backyard or park.',
       categoryId: sports._id,
@@ -168,6 +193,8 @@ export function buildSeedData(): DatabaseSchema {
     {
       _id: generateId(),
       familyId,
+      groupId: generateId(),
+      childId: family.children[0]._id,
       title: 'Read 15 Pages of Adventure Book',
       description: 'Read quietly after lunch.',
       categoryId: school._id,
@@ -186,6 +213,8 @@ export function buildSeedData(): DatabaseSchema {
     {
       _id: generateId(),
       familyId,
+      groupId: generateId(),
+      childId: family.children[0]._id,
       title: 'Help Wash the Car',
       description: 'I can soap the wheels and dry the windows!',
       categoryId: other._id,
@@ -196,6 +225,7 @@ export function buildSeedData(): DatabaseSchema {
       verificationStatus: 'none',
       isSuggestion: true,
       suggestedBy: 'Leo',
+      suggestedByChildId: family.children[0]._id,
       createdByRole: 'child',
       createdAt: nowIso,
     },
@@ -209,6 +239,10 @@ export function buildSeedData(): DatabaseSchema {
       description: 'Play your favorite video game after homework.',
       costPoints: 50,
       icon: '🎮',
+      type: 'common',
+      targetChildIds: [],
+      status: 'available',
+      isSuggestion: false,
       createdAt: nowIso,
     },
     {
@@ -218,6 +252,10 @@ export function buildSeedData(): DatabaseSchema {
       description: 'Pick any 2 scoops at the corner gelateria.',
       costPoints: 100,
       icon: '🍦',
+      type: 'personalized',
+      targetChildIds: [family.children[0]._id],
+      status: 'available',
+      isSuggestion: false,
       createdAt: nowIso,
     },
     {
@@ -227,6 +265,10 @@ export function buildSeedData(): DatabaseSchema {
       description: 'You choose the movie + popcorn toppings!',
       costPoints: 150,
       icon: '🍿',
+      type: 'group',
+      targetChildIds: family.children.map((child) => child._id),
+      status: 'available',
+      isSuggestion: false,
       createdAt: nowIso,
     },
   ];
@@ -235,6 +277,7 @@ export function buildSeedData(): DatabaseSchema {
     {
       _id: generateId(),
       familyId,
+      childId: family.children[0]._id,
       type: 'task_completed',
       title: 'Feed the Dog',
       categoryName: home.name,
@@ -247,6 +290,7 @@ export function buildSeedData(): DatabaseSchema {
     {
       _id: generateId(),
       familyId,
+      childId: family.children[0]._id,
       type: 'task_completed',
       title: 'Practice Piano Scales',
       categoryName: other.name,
@@ -259,6 +303,7 @@ export function buildSeedData(): DatabaseSchema {
     {
       _id: generateId(),
       familyId,
+      childId: family.children[0]._id,
       type: 'task_completed',
       title: '30 Min Bike Ride',
       categoryName: sports.name,

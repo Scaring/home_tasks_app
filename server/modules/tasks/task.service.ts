@@ -9,6 +9,7 @@ import { generateId, getTodayDateKey, store } from '../../shared/database/store.
 import { HttpError } from '../../shared/errors.ts';
 import { levelForExperience } from '../families/family.service.ts';
 import type {
+  ChildProfile,
   HistoryEntry,
   Task,
   TaskRecurrence,
@@ -50,6 +51,34 @@ function getTaskDeadline(task: Task, completedTime: Date): Date | undefined {
   return deadline;
 }
 
+function getFamilyChildren(familyId: string): ChildProfile[] {
+  const family = store.data.families.find((item) => item._id === familyId);
+  if (!family) throw new HttpError(404, 'Family not found.');
+  return family.children;
+}
+
+function resolveChildIds(familyId: string, requested?: string[], defaultToAll = true): string[] {
+  const children = getFamilyChildren(familyId);
+  if (requested !== undefined && (!Array.isArray(requested) || requested.length === 0)) {
+    throw new HttpError(400, 'At least one childId is required.');
+  }
+  const ids = requested === undefined
+    ? (defaultToAll ? children.map((child) => child._id) : [])
+    : [...new Set(requested)];
+  for (const childId of ids) {
+    if (!children.some((child) => child._id === childId)) {
+      throw new HttpError(404, 'Child not found in this family.');
+    }
+  }
+  return ids;
+}
+
+function requireChild(familyId: string, childId?: string): ChildProfile {
+  if (!childId) throw new HttpError(400, 'childId is required');
+  return getFamilyChildren(familyId).find((child) => child._id === childId) ??
+    (() => { throw new HttpError(404, 'Child not found in this family.'); })();
+}
+
 export const taskService = {
   /** Parent creates a new one-time or daily task in Backlog. */
   async createTask(
@@ -62,11 +91,13 @@ export const taskService = {
       bonusPoints?: number;
       deadline?: string;
       recurrence?: TaskRecurrence;
+      childIds?: string[];
     }
-  ): Promise<Task> {
+  ): Promise<Task[]> {
     if (!input.title?.trim()) {
       throw new HttpError(400, 'Task title is required.');
     }
+    const title = input.title.trim();
 
     const taskRecurrence: TaskRecurrence =
       input.recurrence === 'daily' ? 'daily' : 'one-time';
@@ -79,10 +110,15 @@ export const taskService = {
       );
     }
 
-    const task: Task = {
+    const groupId = generateId();
+    const childIds = resolveChildIds(familyId, input.childIds);
+    const createdAt = new Date().toISOString();
+    const tasks: Task[] = childIds.map((childId) => ({
       _id: generateId(),
       familyId,
-      title: input.title.trim(),
+      groupId,
+      childId,
+      title,
       description: input.description?.trim() || '',
       categoryId: input.categoryId || '',
       points: Math.max(1, Number(input.points) || 10),
@@ -94,23 +130,20 @@ export const taskService = {
       isSuggestion: false,
       createdByRole: 'parent',
       lastResetDate: taskRecurrence === 'daily' ? getTodayDateKey() : undefined,
-      createdAt: new Date().toISOString(),
-    };
+      createdAt,
+    }));
 
-    store.data.tasks.push(task);
+    store.data.tasks.push(...tasks);
     await store.save();
-    return task;
+    return tasks;
   },
 
   /** Child suggests an extra task for parent approval and point estimation. */
   async suggestTask(
     familyId: string,
-    input: { title?: string; description?: string; categoryId?: string }
+    input: { title?: string; description?: string; categoryId?: string; childId?: string }
   ): Promise<Task> {
-    const family = store.data.families.find((f) => f._id === familyId);
-    if (!family) {
-      throw new HttpError(404, 'Family not found.');
-    }
+    const child = requireChild(familyId, input.childId);
     if (!input.title?.trim()) {
       throw new HttpError(400, 'Task title is required.');
     }
@@ -118,6 +151,8 @@ export const taskService = {
     const suggestion: Task = {
       _id: generateId(),
       familyId,
+      groupId: generateId(),
+      childId: child._id,
       title: input.title.trim(),
       description: input.description?.trim() || '',
       categoryId: input.categoryId || '',
@@ -127,7 +162,8 @@ export const taskService = {
       status: 'backlog',
       verificationStatus: 'none',
       isSuggestion: true,
-      suggestedBy: family.child.name,
+      suggestedBy: child.name,
+      suggestedByChildId: child._id,
       createdByRole: 'child',
       createdAt: new Date().toISOString(),
     };
@@ -147,8 +183,9 @@ export const taskService = {
       deadline?: string;
       recurrence?: TaskRecurrence;
       categoryId?: string;
+      childIds?: string[];
     }
-  ): Promise<Task> {
+  ): Promise<Task[]> {
     const task = store.data.tasks.find(
       (t) => t._id === taskId && t.familyId === familyId && t.isSuggestion
     );
@@ -167,20 +204,35 @@ export const taskService = {
       );
     }
 
-    task.isSuggestion = false;
-    task.points = Math.max(1, Number(input.points) || 10);
-    task.bonusPoints = input.deadline ? Math.max(0, Number(input.bonusPoints) || 0) : 0;
-    task.deadline = input.deadline || undefined;
-    task.recurrence = taskRecurrence;
-    if (input.categoryId) task.categoryId = input.categoryId;
-    task.status = 'backlog';
-    task.verificationStatus = 'none';
-    if (task.recurrence === 'daily') {
-      task.lastResetDate = getTodayDateKey();
-    }
+    const childIds = input.childIds === undefined
+      ? [task.childId]
+      : resolveChildIds(familyId, input.childIds, false);
+    const groupId = task.groupId || generateId();
+    const approvedAt = new Date().toISOString();
+    const approvedTasks = childIds.map((childId, index) => ({
+      ...task,
+      _id: index === 0 ? task._id : generateId(),
+      groupId,
+      childId,
+      isSuggestion: false,
+      points: Math.max(1, Number(input.points) || 10),
+      bonusPoints: input.deadline ? Math.max(0, Number(input.bonusPoints) || 0) : 0,
+      deadline: input.deadline || undefined,
+      recurrence: taskRecurrence,
+      categoryId: input.categoryId || task.categoryId,
+      status: 'backlog' as const,
+      verificationStatus: 'none' as const,
+      lastResetDate: taskRecurrence === 'daily' ? getTodayDateKey() : undefined,
+      completedAt: undefined,
+      confirmedAt: undefined,
+      bonusAwarded: undefined,
+      createdAt: approvedAt,
+    }));
+    const taskIndex = store.data.tasks.findIndex((item) => item._id === task._id);
+    store.data.tasks.splice(taskIndex, 1, ...approvedTasks);
 
     await store.save();
-    return task;
+    return approvedTasks;
   },
 
   /** Moves a task between `backlog`, `in_progress`, and `done`. */
@@ -227,6 +279,7 @@ export const taskService = {
     if (!family || !task) {
       throw new HttpError(404, 'Family or task not found.');
     }
+    const child = requireChild(familyId, task.childId);
 
     if (action === 'reject') {
       task.status = 'in_progress';
@@ -249,9 +302,9 @@ export const taskService = {
 
     const earnedBonus = finishedBeforeDeadline ? task.bonusPoints : 0;
     const levelBonus =
-      family.level === 2 && task.points > 15
+      child.level === 2 && task.points > 15
         ? 2
-        : family.level === 3
+        : child.level === 3
           ? 1
           : 0;
     const totalEarned = task.points + earnedBonus + levelBonus;
@@ -262,15 +315,16 @@ export const taskService = {
     task.confirmedAt = new Date().toISOString();
     task.bonusAwarded = finishedBeforeDeadline;
 
-    family.childPoints += totalEarned;
-    family.totalPointsEarned += totalEarned;
-    family.experiencePoints += earnedExperience;
-    family.level = Math.max(family.level, levelForExperience(family.experiencePoints));
+    child.childPoints += totalEarned;
+    child.totalPointsEarned += totalEarned;
+    child.experiencePoints += earnedExperience;
+    child.level = Math.max(child.level, levelForExperience(child.experiencePoints));
 
     const category = store.data.categories.find((c) => c._id === task.categoryId);
     const historyEntry: HistoryEntry = {
       _id: generateId(),
       familyId,
+      childId: child._id,
       type: 'task_completed',
       title: task.title,
       categoryName: category?.name,
@@ -292,19 +346,30 @@ export const taskService = {
       levelBonus,
       earnedExperience,
       totalEarned,
-      childPoints: family.childPoints,
+      childId: child._id,
+      childPoints: child.childPoints,
     };
   },
 
   /** Deletes an active task or declines a child's suggestion. */
-  async deleteTask(familyId: string, taskId: string): Promise<{ deleted: boolean }> {
-    const idx = store.data.tasks.findIndex(
-      (t) => t._id === taskId && t.familyId === familyId
+  async deleteTask(
+    familyId: string,
+    taskId: string,
+    scope: string = 'child'
+  ): Promise<{ deleted: boolean }> {
+    if (scope !== 'group' && scope !== 'child') {
+      throw new HttpError(400, 'Task deletion scope must be group or child.');
+    }
+    const task = store.data.tasks.find(
+      (item) => item._id === taskId && item.familyId === familyId
     );
-    if (idx === -1) {
+    if (!task) {
       throw new HttpError(404, 'Task not found.');
     }
-    store.data.tasks.splice(idx, 1);
+    store.data.tasks = store.data.tasks.filter((item) =>
+      item.familyId !== familyId ||
+      (scope === 'group' ? item.groupId !== task.groupId : item._id !== taskId)
+    );
     await store.save();
     return { deleted: true };
   },

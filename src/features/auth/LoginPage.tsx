@@ -17,6 +17,7 @@ export function LoginPage() {
       .then((list) => {
         setFamilies(list);
         setFamilyId(list[0]?._id ?? '');
+        setMemberId(list[0]?.children[0]?._id ?? '');
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not load families.'))
       .finally(() => setLoading(false));
@@ -27,6 +28,7 @@ export function LoginPage() {
     () => family?.parents.find((parent) => parent._id === memberId),
     [family, memberId]
   );
+  const selectedChild = family?.children.find((child) => child._id === memberId);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -45,7 +47,7 @@ export function LoginPage() {
       navigate(
         selectedParent
           ? `/${family._id}/parent-board/${selectedParent._id}`
-          : `/${family._id}/child-board`,
+          : `/${family._id}/child-board/${selectedChild?._id ?? family.children[0]._id}`,
         { state: { parentAuthenticated: Boolean(selectedParent && family.hasParentPin) } }
       );
     } catch (err) {
@@ -80,7 +82,9 @@ export function LoginPage() {
               <label htmlFor="family">Family</label>
               <select id="family" value={familyId} onChange={(event) => {
                 setFamilyId(event.target.value);
-                setMemberId('child');
+                setMemberId(
+                  families.find((item) => item._id === event.target.value)?.children[0]?._id ?? ''
+                );
                 setPin('');
               }} required disabled={loading}>
                 {families.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}
@@ -89,7 +93,11 @@ export function LoginPage() {
             <div className="field">
               <label htmlFor="member">Board</label>
               <select id="member" value={memberId} onChange={(event) => setMemberId(event.target.value)}>
-                <option value="child">{family?.child.avatar} {family?.child.name} (child)</option>
+                {family?.children.map((child) => (
+                  <option key={child._id} value={child._id}>
+                    {child.avatar} {child.name} (child)
+                  </option>
+                ))}
                 {family?.parents.map((parent) => (
                   <option key={parent._id} value={parent._id}>{parent.avatar} {parent.name} (parent)</option>
                 ))}

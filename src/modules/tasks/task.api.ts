@@ -18,16 +18,17 @@ export const taskApi = {
       bonusPoints: number;
       deadline?: string;
       recurrence: TaskRecurrence;
+      childIds: string[];
     }
   ) =>
-    request<Task>(`/api/families/${familyId}/tasks`, {
+    request<Task[]>(`/api/families/${familyId}/tasks`, {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
 
   suggestTask: (
     familyId: string,
-    payload: { title: string; description: string; categoryId: string }
+    payload: { title: string; description: string; categoryId: string; childId: string }
   ) =>
     request<Task>(`/api/families/${familyId}/tasks/suggest`, {
       method: 'POST',
@@ -43,9 +44,10 @@ export const taskApi = {
       deadline?: string;
       recurrence: TaskRecurrence;
       categoryId?: string;
+      childIds?: string[];
     }
   ) =>
-    request<Task>(
+    request<Task[]>(
       `/api/families/${familyId}/tasks/${taskId}/approve-suggestion`,
       {
         method: 'PATCH',
@@ -70,13 +72,16 @@ export const taskApi = {
       levelBonus?: number;
       earnedExperience?: number;
       totalEarned?: number;
+      childId?: string;
+      childPoints?: number;
     }>(`/api/families/${familyId}/tasks/${taskId}/confirm`, {
       method: 'PATCH',
       body: JSON.stringify({ action }),
     }),
 
-  deleteTask: (familyId: string, taskId: string) =>
+  deleteTask: (familyId: string, taskId: string, scope: 'group' | 'child' = 'child') =>
     request<{ deleted: boolean }>(`/api/families/${familyId}/tasks/${taskId}`, {
       method: 'DELETE',
+      body: JSON.stringify({ scope }),
     }),
 };

@@ -8,8 +8,10 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MongoClient, type Db } from 'mongodb';
+import type { Task } from '../../../shared/types.ts';
 import {
   buildSeedData,
+  generateId,
   getTodayDateKey,
   type DatabaseSchema,
 } from './seed.ts';
@@ -23,6 +25,21 @@ export {
 } from './seed.ts';
 
 const DATA_FILE = path.join(process.cwd(), 'server', 'data', 'db.json');
+
+type FamilyWithLegacyShape = DatabaseSchema['families'][number] & {
+  child?: { _id: string; name: string; avatar: string };
+  childPoints?: number;
+  totalPointsEarned?: number;
+  level?: number;
+  experiencePoints?: number;
+};
+
+function migratedLevelForExperience(experiencePoints: number): number {
+  if (experiencePoints >= 10000) return 4;
+  if (experiencePoints >= 1500) return 3;
+  if (experiencePoints >= 500) return 2;
+  return 1;
+}
 
 class MongoDatabaseStore {
   private db: DatabaseSchema;
@@ -110,6 +127,11 @@ class MongoDatabaseStore {
         rewardClaims: validRewardClaims as unknown as DatabaseSchema['rewardClaims'],
         history: validHistory as unknown as DatabaseSchema['history'],
       };
+      const migrated = this.migrateLegacyMultiChildData();
+      if (migrated > 0) {
+        await this.save();
+        console.log(`Migrated ${migrated} legacy documents for multi-child support.`);
+      }
       return;
     }
 
@@ -130,8 +152,144 @@ class MongoDatabaseStore {
       this.db = buildSeedData();
     }
 
+    const migrated = this.migrateLegacyMultiChildData();
     await this.save();
+    if (migrated > 0) {
+      console.log(`Migrated ${migrated} legacy documents for multi-child support.`);
+    }
     console.log('Initialized MongoDB with ' + (seeded ? 'migrated JSON data.' : 'seed data.'));
+  }
+
+  private migrateLegacyMultiChildData(): number {
+    let migratedDocuments = 0;
+    const firstChildByFamily = new Map<string, string>();
+
+    for (const family of this.db.families) {
+      const legacy = family as FamilyWithLegacyShape;
+      if (Array.isArray(legacy.children)) {
+        if (legacy.children[0]) firstChildByFamily.set(family._id, legacy.children[0]._id);
+        continue;
+      }
+      if (!legacy.child) continue;
+
+      const childId = legacy.child._id;
+      legacy.children = [{
+        _id: childId,
+        name: legacy.child.name,
+        role: 'child',
+        avatar: legacy.child.avatar,
+        childPoints: legacy.childPoints ?? 0,
+        totalPointsEarned: legacy.totalPointsEarned ?? 0,
+        level: Math.max(legacy.level ?? 1, migratedLevelForExperience(legacy.experiencePoints ?? 0)),
+        experiencePoints: legacy.experiencePoints ?? 0,
+        createdAt: family.createdAt,
+      }];
+      delete legacy.child;
+      delete legacy.childPoints;
+      delete legacy.totalPointsEarned;
+      delete legacy.level;
+      delete legacy.experiencePoints;
+      firstChildByFamily.set(family._id, childId);
+      migratedDocuments += 1;
+    }
+
+    const migratedTasks: DatabaseSchema['tasks'] = [];
+    for (const task of this.db.tasks) {
+      const legacyTask = task as Task & { childId?: string; groupId?: string };
+      if (legacyTask.childId) {
+        migratedTasks.push(task);
+        continue;
+      }
+      const family = this.db.families.find((item) => item._id === task.familyId);
+      const children = family?.children ?? [];
+      const firstChildId = children[0]?._id ?? firstChildByFamily.get(task.familyId);
+      if (!firstChildId) {
+        migratedTasks.push(task);
+        continue;
+      }
+
+      legacyTask.groupId ||= legacyTask._id;
+      legacyTask.childId = firstChildId;
+      if (legacyTask.isSuggestion) {
+        legacyTask.suggestedByChildId ||= firstChildId;
+      }
+      migratedTasks.push(task);
+      migratedDocuments += 1;
+
+      if (!legacyTask.isSuggestion) {
+        for (const child of children.slice(1)) {
+          migratedTasks.push({
+            ...task,
+            _id: generateId(),
+            childId: child._id,
+            groupId: legacyTask.groupId,
+            status: 'backlog',
+            verificationStatus: 'none',
+            completedAt: undefined,
+            confirmedAt: undefined,
+            bonusAwarded: undefined,
+          });
+          migratedDocuments += 1;
+        }
+      }
+    }
+    this.db.tasks = migratedTasks;
+
+    for (const claim of this.db.rewardClaims) {
+      if (!claim.childId) {
+        const childId = firstChildByFamily.get(claim.familyId) ??
+          this.db.families.find((family) => family._id === claim.familyId)?.children[0]?._id;
+        if (childId) {
+          claim.childId = childId;
+          migratedDocuments += 1;
+        }
+      }
+    }
+
+    for (const reward of this.db.rewards) {
+      const legacyReward = reward as typeof reward & {
+        type?: 'common' | 'personalized' | 'group';
+        targetChildIds?: string[];
+        status?: 'available' | 'claimed';
+        isSuggestion?: boolean;
+      };
+      if (!legacyReward.type) {
+        legacyReward.type = 'common';
+        legacyReward.targetChildIds = [];
+        migratedDocuments += 1;
+      }
+      legacyReward.targetChildIds ??= [];
+      if (!legacyReward.status) legacyReward.status = 'available';
+      if (legacyReward.isSuggestion === undefined) legacyReward.isSuggestion = false;
+    }
+
+    for (const claim of this.db.rewardClaims) {
+      const reward = this.db.rewards.find((item) => item._id === claim.rewardId);
+      if (!claim.rewardType) {
+        claim.rewardType = reward?.type ?? 'common';
+        migratedDocuments += 1;
+      }
+    }
+
+    const childEventTypes = new Set([
+      'task_completed',
+      'reward_claimed',
+      'points_awarded',
+      'level_up',
+      'experience_purchased',
+    ]);
+    for (const entry of this.db.history) {
+      if (!entry.childId && childEventTypes.has(entry.type)) {
+        const childId = firstChildByFamily.get(entry.familyId) ??
+          this.db.families.find((family) => family._id === entry.familyId)?.children[0]?._id;
+        if (childId) {
+          entry.childId = childId;
+          migratedDocuments += 1;
+        }
+      }
+    }
+
+    return migratedDocuments;
   }
 
   /** Replaces each collection snapshot after a domain mutation. */

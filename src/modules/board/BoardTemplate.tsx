@@ -32,6 +32,7 @@ import { SuggestTaskModal } from '../tasks/components/SuggestTaskModal';
 import { ApproveSuggestionModal } from '../tasks/components/ApproveSuggestionModal';
 import { RewardColumn } from '../rewards/components/RewardColumn';
 import { CreateRewardModal } from '../rewards/components/CreateRewardModal';
+import { SuggestRewardModal } from '../rewards/components/SuggestRewardModal';
 import { HistoryPanel } from '../history/components/HistoryPanel';
 
 interface BoardTemplateProps {
@@ -45,6 +46,8 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
     parentId,
     role,
     activeTab,
+    activeChildId,
+    setActiveChildId,
     families,
     dashboard,
     requiresParentPin,
@@ -57,6 +60,9 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
   const categoryMap = new Map(
     (dashboard?.categories || []).map((c) => [c._id, c])
   );
+  const activeChild =
+    dashboard?.children.find((child) => child._id === activeChildId) ??
+    dashboard?.children[0];
   const backlogTasks = (dashboard?.tasks || []).filter(
     (task) => task.status === 'backlog'
   );
@@ -73,12 +79,20 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
   const completedTodayCount = (dashboard?.history || []).filter(
     (entry) =>
       entry.type === 'task_completed' &&
-      entry.dateKey === dashboard?.todayDateKey
+      entry.dateKey === dashboard?.todayDateKey &&
+      (!activeChild || entry.childId === activeChild._id)
   ).length;
   const waitingApprovalCount =
-    pendingConfirmations.length +
-    (dashboard?.suggestions.length ?? 0) +
-    pendingRewardClaims.length;
+    pendingConfirmations.filter(
+      (task) => !activeChild || task.childId === activeChild._id
+    ).length +
+    (dashboard?.suggestions.filter(
+      (suggestion) => !activeChild || suggestion.childId === activeChild._id
+    ).length ?? 0) +
+    pendingRewardClaims.filter(
+      (claim) => !activeChild || claim.childId === activeChild._id
+    ).length +
+    (dashboard?.rewardSuggestions.length ?? 0);
 
   return (
     <div className="app-shell">
@@ -89,18 +103,22 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
         role={role}
         families={families}
         dashboard={dashboard}
-        onOpenNewFamily={() => modals.setShowFamilyModal(true)}
+        activeChildId={activeChildId}
+        onSelectChild={setActiveChildId}
+        onOpenSettings={() => modals.setShowFamilyModal(true)}
       />
 
       {/* Main Workspace */}
-      {dashboard ? (
+      {dashboard && activeChild ? (
         <main className="main-content">
           {/* Player & Family Stats Banner */}
           <StatsBanner
             family={dashboard.family}
+            child={activeChild}
             role={role}
             completedTodayCount={completedTodayCount}
             waitingApprovalCount={waitingApprovalCount}
+            onManageChildren={() => modals.setShowFamilyModal(true)}
           />
 
           {/* View Tabs & Role-Specific Primary Actions */}
@@ -111,14 +129,18 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
                 to={
                   role === 'parent'
                     ? `/${familyId}/parent-board/${parentId}`
-                    : `/${familyId}/child-board`
+                    : `/${familyId}/child-board/${activeChild._id}`
                 }
               >
                 <LayoutGrid size={15} /> {t('questBoard')}
               </Link>
               <Link
                 className={`tab-btn ${activeTab === 'history' ? 'active' : ''}`}
-                to={`/${familyId}/history`}
+                to={
+                  role === 'parent'
+                    ? `/${familyId}/parent-board/${parentId}/history`
+                    : `/${familyId}/child-board/${activeChild._id}/history`
+                }
               >
                 <History size={15} /> {t('completedHistory')} (
                 {dashboard.history.length})
@@ -137,7 +159,13 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
                     </button>
                     <button
                       className="btn btn-warning"
-                      disabled={dashboard.family.childPoints < 1}
+                      onClick={() => modals.setShowSuggestReward(true)}
+                    >
+                      <Plus size={15} /> {t('suggestReward')}
+                    </button>
+                    <button
+                      className="btn btn-warning"
+                      disabled={activeChild.childPoints < 1}
                       onClick={() => modals.setShowSpendExperience(true)}
                     >
                       {t('spendPointsForExperience')}
@@ -178,13 +206,18 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
           {/* Parent Approval Queues (confirmations, suggestions, reward claims) */}
           {role === 'parent' && (
             <ParentReviewQueues
-              childPoints={dashboard.family.childPoints}
+              children={dashboard.children}
               pendingConfirmations={pendingConfirmations}
               suggestions={dashboard.suggestions}
               pendingRewardClaims={pendingRewardClaims}
+              rewardSuggestions={dashboard.rewardSuggestions}
               onConfirmTask={actions.handleConfirmTask}
               onOpenApproveSuggestion={modals.setApprovingSuggestion}
               onDeclineSuggestion={actions.handleDeleteTask}
+              onOpenApproveRewardSuggestion={
+                modals.setApprovingRewardSuggestion
+              }
+              onDeclineRewardSuggestion={actions.handleDeleteReward}
               onDecideRewardClaim={actions.handleDecideRewardClaim}
             />
           )}
@@ -204,6 +237,26 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
                     style={{ fontSize: '0.82rem', padding: '4px 10px' }}
                   >
                     💡 {suggestion.title}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          {role === 'child' && dashboard.rewardSuggestions.length > 0 && (
+            <div className="review-card suggestions">
+              <h3>
+                <Lightbulb size={16} color="#d97706" />{' '}
+                {t('yourRewardSuggestionsWaiting')} (
+                {dashboard.rewardSuggestions.length})
+              </h3>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {dashboard.rewardSuggestions.map((suggestion) => (
+                  <span
+                    key={suggestion._id}
+                    className="meta-chip"
+                    style={{ fontSize: '0.82rem', padding: '4px 10px' }}
+                  >
+                    {suggestion.icon} {suggestion.title}
                   </span>
                 ))}
               </div>
@@ -230,6 +283,9 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
                       task={task}
                       category={categoryMap.get(task.categoryId)}
                       role={role}
+                      child={dashboard.children.find(
+                        (child) => child._id === task.childId
+                      )}
                       onMove={actions.handleMoveTask}
                       onConfirm={actions.handleConfirmTask}
                       onDelete={actions.handleDeleteTask}
@@ -255,6 +311,9 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
                       task={task}
                       category={categoryMap.get(task.categoryId)}
                       role={role}
+                      child={dashboard.children.find(
+                        (child) => child._id === task.childId
+                      )}
                       onMove={actions.handleMoveTask}
                       onConfirm={actions.handleConfirmTask}
                       onDelete={actions.handleDeleteTask}
@@ -280,6 +339,9 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
                       task={task}
                       category={categoryMap.get(task.categoryId)}
                       role={role}
+                      child={dashboard.children.find(
+                        (child) => child._id === task.childId
+                      )}
                       onMove={actions.handleMoveTask}
                       onConfirm={actions.handleConfirmTask}
                       onDelete={actions.handleDeleteTask}
@@ -291,8 +353,10 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
               {/* Column 4: Rewards */}
               <RewardColumn
                 rewards={dashboard.rewards}
-                childPoints={dashboard.family.childPoints}
-                pendingRewardIds={pendingRewardClaims.map((c) => c.rewardId)}
+                children={dashboard.children}
+                activeChildId={activeChild._id}
+                childPoints={activeChild.childPoints}
+                pendingClaims={pendingRewardClaims}
                 role={role}
                 onClaim={actions.handleClaimReward}
                 onDelete={actions.handleDeleteReward}
@@ -303,6 +367,8 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
             <HistoryPanel
               history={dashboard.history}
               todayDateKey={dashboard.todayDateKey}
+              children={dashboard.children}
+              parentView={role === 'parent'}
             />
           )}
         </main>
@@ -313,10 +379,15 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
       )}
 
       {/* Domain Modals */}
-      {modals.showFamilyModal && (
+      {modals.showFamilyModal && dashboard && (
         <FamilyModal
+          family={dashboard.family}
+          role={role}
           onClose={() => modals.setShowFamilyModal(false)}
           onCreate={actions.handleCreateFamily}
+          onAddChild={actions.handleAddChild}
+          onUpdateChild={actions.handleUpdateChild}
+          onRemoveChild={actions.handleRemoveChild}
         />
       )}
 
@@ -331,6 +402,7 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
       {modals.showCreateTask && dashboard && (
         <CreateTaskModal
           categories={dashboard.categories}
+          children={dashboard.children}
           onClose={() => modals.setShowCreateTask(false)}
           onCreate={actions.handleCreateTask}
         />
@@ -345,6 +417,7 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
 
       {modals.showCreateReward && dashboard && (
         <CreateRewardModal
+          children={dashboard.children}
           onClose={() => modals.setShowCreateReward(false)}
           onCreate={actions.handleCreateReward}
         />
@@ -357,9 +430,9 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
         />
       )}
 
-      {modals.showSpendExperience && dashboard && (
+      {modals.showSpendExperience && dashboard && activeChild && (
         <SpendPointsForExperienceModal
-          availablePoints={dashboard.family.childPoints}
+          availablePoints={activeChild.childPoints}
           onClose={() => modals.setShowSpendExperience(false)}
           onSpend={actions.handleSpendExperience}
         />
@@ -373,12 +446,34 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
         />
       )}
 
+      {modals.showSuggestReward && dashboard && (
+        <SuggestRewardModal
+          onClose={() => modals.setShowSuggestReward(false)}
+          onSubmit={actions.handleSuggestReward}
+        />
+      )}
+
       {modals.approvingSuggestion && dashboard && (
         <ApproveSuggestionModal
           suggestion={modals.approvingSuggestion}
           categories={dashboard.categories}
+          children={dashboard.children}
           onClose={() => modals.setApprovingSuggestion(null)}
           onApprove={actions.handleApproveSuggestion}
+        />
+      )}
+
+      {modals.approvingRewardSuggestion && dashboard && (
+        <CreateRewardModal
+          children={dashboard.children}
+          suggestion={modals.approvingRewardSuggestion}
+          onClose={() => modals.setApprovingRewardSuggestion(null)}
+          onCreate={(payload) =>
+            actions.handleApproveRewardSuggestion(
+              modals.approvingRewardSuggestion!._id,
+              payload
+            )
+          }
         />
       )}
 

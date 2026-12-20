@@ -14,7 +14,7 @@ familyRouter.get('/families', async (_req, res) => {
   res.json(familyService.listFamilies());
 });
 
-// Create a new family group (1 or 2 parents + 1 child)
+// Create a new family group (1 or 2 parents + 1 to 6 children)
 familyRouter.post('/families', async (req, res) => {
   const family = await familyService.createFamily(req.body);
   res.status(201).json(family);
@@ -28,21 +28,41 @@ familyRouter.post('/families/:familyId/verify-pin', async (req, res) => {
 
 // Get full dashboard aggregate for a family
 familyRouter.get('/families/:familyId/dashboard', async (req, res) => {
-  const dashboard = await familyService.getDashboard(req.params.familyId);
+  const dashboard = await familyService.getDashboard(
+    req.params.familyId,
+    typeof req.query.childId === 'string' ? req.query.childId : undefined
+  );
   res.json(dashboard);
 });
 
+familyRouter.post('/families/:familyId/children', async (req, res) => {
+  res.status(201).json(await familyService.addChild(req.params.familyId, req.body));
+});
+
+familyRouter.patch('/families/:familyId/children/:childId', async (req, res) => {
+  res.json(await familyService.updateChild(req.params.familyId, req.params.childId, req.body));
+});
+
+familyRouter.delete('/families/:familyId/children/:childId', async (req, res) => {
+  res.json(await familyService.removeChild(req.params.familyId, req.params.childId));
+});
+
 // Child spends balance points to purchase experience points
-familyRouter.post('/families/:familyId/level-up', async (req, res) => {
+familyRouter.post('/families/:familyId/children/:childId/level-up', async (req, res) => {
   const result = await familyService.spendPointsForExperience(
     req.params.familyId,
+    req.params.childId,
     req.body?.points
   );
   res.json(result);
 });
 
 // Parent manually awards bonus points to the child
-familyRouter.post('/families/:familyId/points/award', async (req, res) => {
-  const result = await familyService.awardPoints(req.params.familyId, req.body?.points);
+familyRouter.post('/families/:familyId/children/:childId/points/award', async (req, res) => {
+  const result = await familyService.awardPoints(
+    req.params.familyId,
+    req.params.childId,
+    req.body?.points
+  );
   res.json(result);
 });

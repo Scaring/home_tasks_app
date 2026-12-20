@@ -13,13 +13,20 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import type { Category, MemberRole, Task, TaskStatus } from '../../../../shared/types';
+import type {
+  Category,
+  ChildProfile,
+  MemberRole,
+  Task,
+  TaskStatus,
+} from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
 
 interface TaskCardProps {
   task: Task;
   category?: Category;
   role: MemberRole;
+  child?: ChildProfile;
   onMove: (taskId: string, status: TaskStatus) => void;
   onConfirm: (taskId: string, action: 'confirm' | 'reject') => void;
   onDelete: (taskId: string) => void;
@@ -47,6 +54,7 @@ export function TaskCard({
   task,
   category,
   role,
+  child,
   onMove,
   onConfirm,
   onDelete,
@@ -90,6 +98,11 @@ export function TaskCard({
       {task.description && <p className="task-desc">{task.description}</p>}
 
       <div className="task-meta">
+        {role === 'parent' && child && (
+          <span className="meta-chip child-task-chip">
+            {child.avatar} {child.name}
+          </span>
+        )}
         <span className="meta-chip">
           <Repeat size={12} />
           {task.recurrence === 'daily' ? t('daily') : t('oneTime')}

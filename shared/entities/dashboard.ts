@@ -5,17 +5,20 @@
  */
 
 import type { Category } from './category';
-import type { FamilySummary } from './family';
+import type { ChildProfile, FamilySummary } from './family';
 import type { HistoryEntry } from './history';
 import type { Reward, RewardClaim } from './reward';
 import type { Task } from './task';
 
 export interface DashboardData {
   family: FamilySummary;
+  children: ChildProfile[];
+  activeChildId?: string;
   categories: Category[];
   tasks: Task[]; // Active board tasks (isSuggestion === false)
   suggestions: Task[]; // Child suggestions awaiting approval (isSuggestion === true)
   rewards: Reward[];
+  rewardSuggestions: Reward[];
   rewardClaims: RewardClaim[]; // Pending reward redemption requests
   history: HistoryEntry[];
   todayDateKey: string;

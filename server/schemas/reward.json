@@ -1,7 +1,7 @@
 {
   "$jsonSchema": {
     "bsonType": "object",
-    "required": ["_id", "familyId", "title", "description", "costPoints", "icon", "createdAt"],
+    "required": ["_id", "familyId", "title", "description", "costPoints", "icon", "type", "targetChildIds", "status", "isSuggestion", "createdAt"],
     "additionalProperties": false,
     "properties": {
       "_id": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
@@ -10,6 +10,14 @@
       "description": { "bsonType": "string" },
       "costPoints": { "bsonType": "int", "minimum": 1 },
       "icon": { "bsonType": "string", "minLength": 1 },
+      "type": { "enum": ["common", "personalized", "group"] },
+      "targetChildIds": {
+        "bsonType": "array",
+        "items": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" }
+      },
+      "status": { "enum": ["available", "claimed"] },
+      "isSuggestion": { "bsonType": "bool" },
+      "suggestedByChildId": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
       "createdAt": { "bsonType": "date" }
     }
   }
