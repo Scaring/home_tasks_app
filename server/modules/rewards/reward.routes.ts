@@ -13,6 +13,20 @@ rewardRouter.post('/families/:familyId/rewards', async (req, res) => {
   res.status(201).json(reward);
 });
 
+rewardRouter.post('/families/:familyId/reward-suggestions', async (req, res) => {
+  res.status(201).json(await rewardService.suggestReward(req.params.familyId, req.body));
+});
+
+rewardRouter.patch('/families/:familyId/rewards/:rewardId/approve-suggestion', async (req, res) => {
+  res.json(
+    await rewardService.approveSuggestion(
+      req.params.familyId,
+      req.params.rewardId,
+      req.body
+    )
+  );
+});
+
 // Parent deletes a reward
 rewardRouter.delete('/families/:familyId/rewards/:rewardId', async (req, res) => {
   res.json(await rewardService.deleteReward(req.params.familyId, req.params.rewardId));
@@ -22,7 +36,8 @@ rewardRouter.delete('/families/:familyId/rewards/:rewardId', async (req, res) =>
 rewardRouter.post('/families/:familyId/rewards/:rewardId/claim', async (req, res) => {
   const result = await rewardService.requestClaim(
     req.params.familyId,
-    req.params.rewardId
+    req.params.rewardId,
+    req.body?.childId
   );
   res.status(201).json(result);
 });

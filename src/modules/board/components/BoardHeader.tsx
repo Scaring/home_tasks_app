@@ -1,11 +1,11 @@
 /**
  * Top navigation header for the QuestBoard SPA.
- * Provides brand identity, active family name, "New Family" trigger,
- * EN/UA language toggle, and Child / Parent board route links.
+ * Provides brand identity, active family name, settings access,
+ * and Child / Parent board route links.
  */
 
 import { Link } from 'react-router-dom';
-import { Shield } from 'lucide-react';
+import { Settings, Shield } from 'lucide-react';
 import type { DashboardData, FamilySummary, MemberRole } from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
 
@@ -15,7 +15,9 @@ interface BoardHeaderProps {
   role: MemberRole;
   families: FamilySummary[];
   dashboard: DashboardData | null;
-  onOpenNewFamily: () => void;
+  activeChildId: string;
+  onSelectChild: (childId: string) => void;
+  onOpenSettings: () => void;
 }
 
 export function BoardHeader({
@@ -24,9 +26,11 @@ export function BoardHeader({
   role,
   families,
   dashboard,
-  onOpenNewFamily,
+  activeChildId,
+  onSelectChild,
+  onOpenSettings,
 }: BoardHeaderProps) {
-  const { lang, setLang, t } = useI18n();
+  const { t } = useI18n();
 
   return (
     <header className="topbar">
@@ -43,30 +47,32 @@ export function BoardHeader({
       </div>
 
       <div className="topbar-controls">
-        {/* EN / UA language toggle */}
-        <div className="role-switcher" aria-label="Language switcher">
-          <button
-            className={`role-btn ${lang === 'en' ? 'active' : ''}`}
-            onClick={() => setLang('en')}
-          >
-            EN
-          </button>
-          <button
-            className={`role-btn ${lang === 'uk' ? 'active' : ''}`}
-            onClick={() => setLang('uk')}
-          >
-            UA
-          </button>
-        </div>
+        {role === 'parent' && dashboard && (
+          <div className="child-selector" aria-label={t('selectChild')}>
+            {dashboard.children.map((child) => (
+              <button
+                key={child._id}
+                type="button"
+                className={`child-chip ${activeChildId === child._id ? 'active' : ''}`}
+                onClick={() => onSelectChild(child._id)}
+              >
+                {child.avatar} {child.name}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Child / Parent board navigation links */}
         <div className="role-switcher">
-          <Link
-            className={`role-btn ${role === 'child' ? 'active' : ''}`}
-            to={`/${familyId}/child-board`}
-          >
-            {dashboard?.family.child.avatar || '🦊'} {t('child')}
-          </Link>
+          {dashboard?.children.map((child) => (
+            <Link
+              key={child._id}
+              className={`role-btn ${role === 'child' && activeChildId === child._id ? 'active' : ''}`}
+              to={`/${familyId}/child-board/${child._id}`}
+            >
+              {child.avatar} {child.name}
+            </Link>
+          ))}
           {dashboard?.family.parents.map((parent) => (
             <Link
               key={parent._id}
@@ -78,6 +84,15 @@ export function BoardHeader({
             </Link>
           ))}
         </div>
+        <button
+          type="button"
+          className="settings-button"
+          onClick={onOpenSettings}
+          aria-label={t('settings')}
+          title={t('settings')}
+        >
+          <Settings size={19} />
+        </button>
       </div>
     </header>
   );

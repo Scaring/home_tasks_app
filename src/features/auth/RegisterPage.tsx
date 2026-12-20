@@ -7,7 +7,7 @@ export function RegisterPage() {
   const [familyName, setFamilyName] = useState('');
   const [parentName, setParentName] = useState('');
   const [secondParentName, setSecondParentName] = useState('');
-  const [childName, setChildName] = useState('');
+  const [children, setChildren] = useState([{ name: '', avatar: '🦊' }]);
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -22,7 +22,10 @@ export function RegisterPage() {
       const family = await api.createFamily({
         name: familyName.trim(),
         parents,
-        child: { name: childName.trim(), avatar: '🦊' },
+        children: children.map((child) => ({
+          name: child.name.trim(),
+          avatar: child.avatar,
+        })),
         parentPin: pin.trim() || undefined,
       });
       navigate(`/${family._id}/parent-board/${family.parents[0]._id}`, {
@@ -65,8 +68,71 @@ export function RegisterPage() {
             </div>
           </div>
           <div className="field">
-            <label htmlFor="child-name">Child name</label>
-            <input id="child-name" value={childName} onChange={(event) => setChildName(event.target.value)} required />
+            <label>Children</label>
+            <div className="children-fields">
+              {children.map((child, index) => (
+                <div className="child-edit-row" key={index}>
+                  <input
+                    aria-label={`Child ${index + 1} name`}
+                    value={child.name}
+                    onChange={(event) =>
+                      setChildren((current) =>
+                        current.map((item, itemIndex) =>
+                          itemIndex === index
+                            ? { ...item, name: event.target.value }
+                            : item
+                        )
+                      )
+                    }
+                    placeholder={`Child ${index + 1} name`}
+                    required
+                  />
+                  <select
+                    aria-label={`Child ${index + 1} avatar`}
+                    value={child.avatar}
+                    onChange={(event) =>
+                      setChildren((current) =>
+                        current.map((item, itemIndex) =>
+                          itemIndex === index
+                            ? { ...item, avatar: event.target.value }
+                            : item
+                        )
+                      )
+                    }
+                  >
+                    {['🦊', '🦄', '🐼', '🦁', '🚀', '🦖'].map((avatar) => (
+                      <option key={avatar} value={avatar}>{avatar}</option>
+                    ))}
+                  </select>
+                  {children.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() =>
+                        setChildren((current) =>
+                          current.filter((_, itemIndex) => itemIndex !== index)
+                        )
+                      }
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={children.length >= 6}
+              onClick={() =>
+                setChildren((current) => [
+                  ...current,
+                  { name: '', avatar: '🦄' },
+                ])
+              }
+            >
+              Add child {children.length}/6
+            </button>
           </div>
           <div className="field">
             <label htmlFor="parent-pin">Parent PIN <span>(optional)</span></label>

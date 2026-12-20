@@ -12,6 +12,8 @@ import { useI18n } from "../../i18n";
 import type {
   DashboardData,
   MemberRole,
+  Reward,
+  RewardType,
   Task,
   TaskRecurrence,
   TaskStatus,
@@ -19,7 +21,7 @@ import type {
 
 export function useBoardController() {
   const { t } = useI18n();
-  const { familyId = "", parentId } = useParams();
+  const { familyId = "", parentId, childId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -32,6 +34,7 @@ export function useBoardController() {
 
   // Derived route & access state
   const role: MemberRole = parentId ? "parent" : "child";
+  const [activeChildId, setActiveChildIdState] = useState(childId ?? "");
   const activeTab: "board" | "history" = location.pathname.endsWith("/history")
     ? "history"
     : "board";
@@ -54,6 +57,9 @@ export function useBoardController() {
   const [showAddPoints, setShowAddPoints] = useState(false);
   const [showSpendExperience, setShowSpendExperience] = useState(false);
   const [showSuggestTask, setShowSuggestTask] = useState(false);
+  const [showSuggestReward, setShowSuggestReward] = useState(false);
+  const [approvingRewardSuggestion, setApprovingRewardSuggestion] =
+    useState<Reward | null>(null);
   const [approvingSuggestion, setApprovingSuggestion] = useState<Task | null>(
     null,
   );
@@ -74,9 +80,19 @@ export function useBoardController() {
 
   const loadDashboard = useCallback(async (targetFamilyId: string) => {
     if (!targetFamilyId) return;
-    const data = await api.getDashboard(targetFamilyId);
+    const data = await api.getDashboard(
+      targetFamilyId,
+      role === "child" ? childId : undefined,
+    );
     setDashboard(data);
-  }, []);
+    setActiveChildIdState((current) =>
+      role === "child"
+        ? childId ?? data.children[0]?._id ?? ""
+        : data.children.some((child) => child._id === current)
+          ? current
+          : data.children[0]?._id || "",
+    );
+  }, [childId, role]);
 
   // Load family selector list on mount
   useEffect(() => {
@@ -89,7 +105,7 @@ export function useBoardController() {
     if (familyId) {
       loadDashboard(familyId);
     }
-  }, [familyId, parentId, loadDashboard]);
+  }, [familyId, parentId, childId, loadDashboard]);
 
   // Auto-refresh dashboard right after local midnight to reflect daily task resets
   useEffect(() => {
@@ -108,6 +124,11 @@ export function useBoardController() {
 
   // Redirect to login if the URL specifies a parentId that does not belong to this family
   useEffect(() => {
+    if (role === "child" && !childId && dashboard?.children[0]) {
+      navigate(`/${familyId}/child-board/${dashboard.children[0]._id}`, {
+        replace: true,
+      });
+    }
     if (
       parentId &&
       dashboard &&
@@ -115,7 +136,11 @@ export function useBoardController() {
     ) {
       navigate("/login", { replace: true });
     }
-  }, [dashboard, navigate, parentId]);
+  }, [childId, dashboard, familyId, navigate, parentId, role]);
+
+  const setActiveChildId = (nextChildId: string) => {
+    setActiveChildIdState(nextChildId);
+  };
 
   // --- Domain Action Handlers ---
 
@@ -139,7 +164,7 @@ export function useBoardController() {
   const handleCreateFamily = async (payload: {
     name: string;
     parents: Array<{ name: string; avatar: string }>;
-    child: { name: string; avatar: string };
+    children: Array<{ name: string; avatar: string }>;
     parentPin?: string;
   }) => {
     const created = await api.createFamily(payload);
@@ -200,6 +225,7 @@ export function useBoardController() {
     bonusPoints: number;
     deadline?: string;
     recurrence: TaskRecurrence;
+    childIds: string[];
   }) => {
     if (!dashboard) return;
     await api.createTask(dashboard.family._id, payload);
@@ -223,11 +249,48 @@ export function useBoardController() {
     description: string;
     costPoints: number;
     icon: string;
+    type: RewardType;
+    targetChildIds: string[];
   }) => {
     if (!dashboard) return;
     await api.createReward(dashboard.family._id, payload);
     await loadDashboard(dashboard.family._id);
     notify(t("toastRewardAdded", { name: payload.title }));
+  };
+
+  const handleSuggestReward = async (payload: {
+    title: string;
+    description: string;
+    icon: string;
+  }) => {
+    if (!dashboard || !activeChildId) return;
+    await api.suggestReward(dashboard.family._id, {
+      ...payload,
+      childId: activeChildId,
+    });
+    await loadDashboard(dashboard.family._id);
+    notify(t("toastRewardSuggestionSent"));
+  };
+
+  const handleApproveRewardSuggestion = async (
+    rewardId: string,
+    payload: {
+      title: string;
+      description: string;
+      costPoints: number;
+      icon: string;
+      type: RewardType;
+      targetChildIds: string[];
+    },
+  ) => {
+    if (!dashboard) return;
+    await api.approveRewardSuggestion(
+      dashboard.family._id,
+      rewardId,
+      payload,
+    );
+    await loadDashboard(dashboard.family._id);
+    notify(t("toastSuggestionApproved"));
   };
 
   const handleSuggestTask = async (payload: {
@@ -236,7 +299,11 @@ export function useBoardController() {
     categoryId: string;
   }) => {
     if (!dashboard) return;
-    await api.suggestTask(dashboard.family._id, payload);
+    if (!activeChildId) throw new Error(t("selectChild"));
+    await api.suggestTask(dashboard.family._id, {
+      ...payload,
+      childId: activeChildId,
+    });
     await loadDashboard(dashboard.family._id);
     notify(t("toastSuggestionSent"));
   };
@@ -249,6 +316,7 @@ export function useBoardController() {
       deadline?: string;
       recurrence: TaskRecurrence;
       categoryId: string;
+      childIds?: string[];
     },
   ) => {
     if (!dashboard) return;
@@ -260,7 +328,12 @@ export function useBoardController() {
   const handleSpendExperience = async (points: number) => {
     if (!dashboard) return;
     try {
-      const result = await api.levelUp(dashboard.family._id, points);
+      if (!activeChildId) throw new Error(t("selectChild"));
+      const result = await api.levelUp(
+        dashboard.family._id,
+        activeChildId,
+        points,
+      );
       await loadDashboard(dashboard.family._id);
       notify(
         result.levelsGained > 0
@@ -277,7 +350,8 @@ export function useBoardController() {
 
   const handleAwardPoints = async (points: number) => {
     if (!dashboard) return;
-    await api.awardPoints(dashboard.family._id, points);
+    if (!activeChildId) throw new Error(t("selectChild"));
+    await api.awardPoints(dashboard.family._id, activeChildId, points);
     await loadDashboard(dashboard.family._id);
     notify(t("toastPointsAdded", { points }));
   };
@@ -292,7 +366,8 @@ export function useBoardController() {
   const handleClaimReward = async (rewardId: string) => {
     if (!dashboard) return;
     try {
-      await api.claimReward(dashboard.family._id, rewardId);
+      if (!activeChildId) throw new Error(t("selectChild"));
+      await api.claimReward(dashboard.family._id, rewardId, activeChildId);
       await loadDashboard(dashboard.family._id);
       notify(t("toastRewardRequested"));
     } catch (err) {
@@ -325,11 +400,34 @@ export function useBoardController() {
     notify(t("toastRewardRemoved"));
   };
 
+  const handleAddChild = async (payload: { name: string; avatar?: string }) => {
+    if (!dashboard) return;
+    await api.addChild(dashboard.family._id, payload);
+    await loadDashboard(dashboard.family._id);
+  };
+
+  const handleUpdateChild = async (
+    childIdToUpdate: string,
+    payload: { name: string },
+  ) => {
+    if (!dashboard) return;
+    await api.updateChild(dashboard.family._id, childIdToUpdate, payload);
+    await loadDashboard(dashboard.family._id);
+  };
+
+  const handleRemoveChild = async (childIdToRemove: string) => {
+    if (!dashboard) return;
+    await api.removeChild(dashboard.family._id, childIdToRemove);
+    await loadDashboard(dashboard.family._id);
+  };
+
   return {
     familyId,
     parentId,
     role,
     activeTab,
+    activeChildId,
+    setActiveChildId,
     families,
     dashboard,
     requiresParentPin,
@@ -349,6 +447,10 @@ export function useBoardController() {
       setShowSpendExperience,
       showSuggestTask,
       setShowSuggestTask,
+      showSuggestReward,
+      setShowSuggestReward,
+      approvingRewardSuggestion,
+      setApprovingRewardSuggestion,
       approvingSuggestion,
       setApprovingSuggestion,
     },
@@ -361,6 +463,8 @@ export function useBoardController() {
       handleCreateTask,
       handleCreateCategory,
       handleCreateReward,
+      handleSuggestReward,
+      handleApproveRewardSuggestion,
       handleSuggestTask,
       handleApproveSuggestion,
       handleSpendExperience,
@@ -369,6 +473,9 @@ export function useBoardController() {
       handleClaimReward,
       handleDecideRewardClaim,
       handleDeleteReward,
+      handleAddChild,
+      handleUpdateChild,
+      handleRemoveChild,
     },
   };
 }

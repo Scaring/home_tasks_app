@@ -5,19 +5,32 @@
  */
 
 import { Calendar } from 'lucide-react';
-import type { HistoryEntry } from '../../../../shared/types';
+import { useState } from 'react';
+import type { ChildProfile, HistoryEntry } from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
 
 interface HistoryPanelProps {
   history: HistoryEntry[];
   todayDateKey: string;
+  children: ChildProfile[];
+  parentView: boolean;
 }
 
-export function HistoryPanel({ history, todayDateKey }: HistoryPanelProps) {
+export function HistoryPanel({
+  history,
+  todayDateKey,
+  children,
+  parentView,
+}: HistoryPanelProps) {
   const { t, locale, translateCategoryName } = useI18n();
+  const [filterChildId, setFilterChildId] = useState('all');
+  const visibleHistory =
+    parentView && filterChildId !== 'all'
+      ? history.filter((entry) => entry.childId === filterChildId)
+      : history;
 
   // Group history entries by YYYY-MM-DD date key
-  const grouped = history.reduce<Record<string, HistoryEntry[]>>((acc, item) => {
+  const grouped = visibleHistory.reduce<Record<string, HistoryEntry[]>>((acc, item) => {
     if (!acc[item.dateKey]) acc[item.dateKey] = [];
     acc[item.dateKey].push(item);
     return acc;
@@ -28,6 +41,27 @@ export function HistoryPanel({ history, todayDateKey }: HistoryPanelProps) {
   if (sortedDates.length === 0) {
     return (
       <div className="history-panel">
+        {parentView && (
+          <div className="history-filter child-selector">
+            <button
+              type="button"
+              className={`child-chip ${filterChildId === 'all' ? 'active' : ''}`}
+              onClick={() => setFilterChildId('all')}
+            >
+              {t('allChildren')}
+            </button>
+            {children.map((child) => (
+              <button
+                key={child._id}
+                type="button"
+                className={`child-chip ${filterChildId === child._id ? 'active' : ''}`}
+                onClick={() => setFilterChildId(child._id)}
+              >
+                {child.avatar} {child.name}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="col-empty">{t('emptyHistory')}</div>
       </div>
     );
@@ -35,6 +69,27 @@ export function HistoryPanel({ history, todayDateKey }: HistoryPanelProps) {
 
   return (
     <div className="history-panel">
+      {parentView && (
+        <div className="history-filter child-selector">
+          <button
+            type="button"
+            className={`child-chip ${filterChildId === 'all' ? 'active' : ''}`}
+            onClick={() => setFilterChildId('all')}
+          >
+            {t('allChildren')}
+          </button>
+          {children.map((child) => (
+            <button
+              key={child._id}
+              type="button"
+              className={`child-chip ${filterChildId === child._id ? 'active' : ''}`}
+              onClick={() => setFilterChildId(child._id)}
+            >
+              {child.avatar} {child.name}
+            </button>
+          ))}
+        </div>
+      )}
       {sortedDates.map((dateKey) => {
         const isToday = dateKey === todayDateKey;
         const label = isToday
@@ -53,6 +108,12 @@ export function HistoryPanel({ history, todayDateKey }: HistoryPanelProps) {
             {grouped[dateKey].map((entry) => (
               <div key={entry._id} className="history-row">
                 <div>
+                  {parentView && entry.childId && (
+                    <div className="history-child-name">
+                      {children.find((child) => child._id === entry.childId)?.avatar}{' '}
+                      {children.find((child) => child._id === entry.childId)?.name}
+                    </div>
+                  )}
                   <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
                     {entry.type === 'task_completed'
                       ? `✅ ${entry.title}`

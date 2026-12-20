@@ -12,6 +12,7 @@ import {
 } from '../../shared/database/store.ts';
 import { HttpError } from '../../shared/errors.ts';
 import type {
+  ChildProfile,
   DashboardData,
   Family,
   FamilyMember,
@@ -36,27 +37,63 @@ export function sanitizeFamily(family: Family): FamilySummary {
   };
 }
 
+function getFamily(familyId: string): Family {
+  const family = store.data.families.find((item) => item._id === familyId);
+  if (!family) throw new HttpError(404, 'Family not found.');
+  return family;
+}
+
+function getChild(family: Family, childId?: string): ChildProfile {
+  if (!childId) throw new HttpError(400, 'childId is required');
+  const child = family.children.find((item) => item._id === childId);
+  if (!child) throw new HttpError(404, 'Child not found in this family.');
+  return child;
+}
+
+function assertChildNameAvailable(family: Family, name: string, excludedId?: string): void {
+  const duplicate = family.children.some(
+    (child) => child._id !== excludedId && child.name.toLocaleLowerCase() === name.toLocaleLowerCase()
+  );
+  if (duplicate) throw new HttpError(400, 'Child names must be unique within a family.');
+}
+
 export const familyService = {
   /** Lists all registered families with sensitive fields stripped. */
   listFamilies(): FamilySummary[] {
     return store.data.families.map(sanitizeFamily);
   },
 
-  /** Creates a new family (1–2 parents + 1 child) and seeds its 4 core categories. */
+  /** Creates a new family (1–2 parents + 1–6 children) and seeds its categories. */
   async createFamily(input: {
     name?: string;
     parents?: Array<{ name: string; avatar?: string }>;
-    child?: { name: string; avatar?: string };
+    children?: Array<{ name: string; avatar?: string }>;
+    child?: unknown;
     parentPin?: string;
   }): Promise<FamilySummary> {
+    if (input.child !== undefined) {
+      throw new HttpError(400, 'use children[]');
+    }
     if (!input.name?.trim()) {
       throw new HttpError(400, 'Family name is required.');
     }
     if (!Array.isArray(input.parents) || input.parents.length < 1 || input.parents.length > 2) {
       throw new HttpError(400, 'Please add 1 or 2 parents.');
     }
-    if (!input.child?.name?.trim()) {
+    if (!Array.isArray(input.children) || input.children.length < 1 || input.children.length > 6) {
+      throw new HttpError(
+        400,
+        input.children?.length && input.children.length > 6
+          ? 'A family can have at most 6 children.'
+          : 'Please add 1 to 6 children.'
+      );
+    }
+    if (input.children.some((child) => !child.name?.trim())) {
       throw new HttpError(400, 'Child name is required.');
+    }
+    const normalizedNames = input.children.map((child) => child.name.trim().toLocaleLowerCase());
+    if (new Set(normalizedNames).size !== normalizedNames.length) {
+      throw new HttpError(400, 'Child names must be unique within a family.');
     }
 
     const familyId = generateId();
@@ -67,24 +104,26 @@ export const familyService = {
       avatar: p.avatar || (idx === 0 ? '🦸‍♀️' : '🦸‍♂️'),
     }));
 
-    const childMember: FamilyMember = {
+    const createdAt = new Date().toISOString();
+    const childProfiles: ChildProfile[] = input.children.map((child, index) => ({
       _id: generateId(),
-      name: input.child.name.trim(),
+      name: child.name.trim(),
       role: 'child',
-      avatar: input.child.avatar || '🦊',
-    };
+      avatar: child.avatar || ['🦊', '🦄', '🐼', '🦁', '🚀', '🦖'][index % 6],
+      childPoints: 0,
+      totalPointsEarned: 0,
+      level: 1,
+      experiencePoints: 0,
+      createdAt,
+    }));
 
     const family: Family = {
       _id: familyId,
       name: input.name.trim(),
       parents: parentMembers,
-      child: childMember,
+      children: childProfiles,
       parentPin: input.parentPin?.trim() || undefined,
-      childPoints: 0,
-      totalPointsEarned: 0,
-      level: 1,
-      experiencePoints: 0,
-      createdAt: new Date().toISOString(),
+      createdAt,
     };
 
     const categories = createDefaultCategories(familyId);
@@ -97,10 +136,7 @@ export const familyService = {
 
   /** Validates the optional parent PIN for a family. */
   verifyPin(familyId: string, pin?: string): { valid: boolean } {
-    const family = store.data.families.find((f) => f._id === familyId);
-    if (!family) {
-      throw new HttpError(404, 'Family not found.');
-    }
+    const family = getFamily(familyId);
     if (!family.parentPin) {
       return { valid: true };
     }
@@ -112,32 +148,44 @@ export const familyService = {
    * Ensures daily recurring tasks and yesterday's completed one-time tasks
    * are synchronized before returning the payload.
    */
-  async getDashboard(familyId: string): Promise<DashboardData> {
-    const family = store.data.families.find((f) => f._id === familyId);
-    if (!family) {
-      throw new HttpError(404, 'Family not found.');
-    }
+  async getDashboard(familyId: string, childId?: string): Promise<DashboardData> {
+    const family = getFamily(familyId);
+    if (childId) getChild(family, childId);
 
     await store.syncTasksForFamily(familyId);
 
     const categories = store.data.categories.filter((c) => c.familyId === familyId);
     const allTasks = store.data.tasks.filter((t) => t.familyId === familyId);
-    const tasks = allTasks.filter((t) => !t.isSuggestion);
-    const suggestions = allTasks.filter((t) => t.isSuggestion);
-    const rewards = store.data.rewards.filter((r) => r.familyId === familyId);
+    const scopedTasks = childId ? allTasks.filter((task) => task.childId === childId) : allTasks;
+    const tasks = scopedTasks.filter((t) => !t.isSuggestion);
+    const suggestions = scopedTasks.filter((t) => t.isSuggestion);
+    const familyRewards = store.data.rewards.filter((r) => r.familyId === familyId);
+    const rewards = familyRewards.filter(
+      (reward) => !reward.isSuggestion && reward.status === 'available'
+    );
+    const rewardSuggestions = familyRewards.filter(
+      (reward) =>
+        reward.isSuggestion &&
+        (!childId || reward.suggestedByChildId === childId)
+    );
     const rewardClaims = store.data.rewardClaims.filter(
-      (claim) => claim.familyId === familyId && claim.status === 'pending'
+      (claim) =>
+        claim.familyId === familyId &&
+        claim.status === 'pending'
     );
     const history = store.data.history
-      .filter((h) => h.familyId === familyId)
+      .filter((h) => h.familyId === familyId && (!childId || h.childId === childId))
       .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 
     return {
       family: sanitizeFamily(family),
+      children: family.children,
+      activeChildId: childId,
       categories,
       tasks,
       suggestions,
       rewards,
+      rewardSuggestions,
       rewardClaims,
       history,
       todayDateKey: getTodayDateKey(),
@@ -148,28 +196,27 @@ export const familyService = {
    * Converts spendable balance points into experience points (1:1 ratio).
    * Automatically upgrades the child's level when XP crosses a threshold and logs history.
    */
-  async spendPointsForExperience(familyId: string, points?: number) {
-    const family = store.data.families.find((item) => item._id === familyId);
-    if (!family) {
-      throw new HttpError(404, 'Family not found.');
-    }
+  async spendPointsForExperience(familyId: string, childId?: string, points?: number) {
+    const family = getFamily(familyId);
+    const child = getChild(family, childId);
     if (!Number.isSafeInteger(points) || Number(points) <= 0) {
       throw new HttpError(400, 'Points must be a positive whole number.');
     }
 
     const amount = Number(points);
-    if (amount > family.childPoints) {
+    if (amount > child.childPoints) {
       throw new HttpError(400, 'Cannot spend more points than are available.');
     }
 
-    const previousLevel = family.level;
-    family.childPoints -= amount;
-    family.experiencePoints += amount;
-    family.level = Math.max(family.level, levelForExperience(family.experiencePoints));
+    const previousLevel = child.level;
+    child.childPoints -= amount;
+    child.experiencePoints += amount;
+    child.level = Math.max(child.level, levelForExperience(child.experiencePoints));
 
     const historyEntry: HistoryEntry = {
       _id: generateId(),
       familyId,
+      childId: child._id,
       type: 'experience_purchased',
       title: 'Spent points for experience',
       experienceDelta: amount,
@@ -179,13 +226,14 @@ export const familyService = {
     };
     store.data.history.push(historyEntry);
 
-    if (family.level > previousLevel) {
+    if (child.level > previousLevel) {
       store.data.history.push({
         _id: generateId(),
         familyId,
+        childId: child._id,
         type: 'level_up',
-        level: family.level,
-        title: `Level ${family.level}`,
+        level: child.level,
+        title: `Level ${child.level}`,
         pointsDelta: 0,
         dateKey: getTodayDateKey(),
         timestamp: new Date().toISOString(),
@@ -194,31 +242,31 @@ export const familyService = {
     await store.save();
 
     return {
-      level: family.level,
-      childPoints: family.childPoints,
-      experiencePoints: family.experiencePoints,
+      childId: child._id,
+      level: child.level,
+      childPoints: child.childPoints,
+      experiencePoints: child.experiencePoints,
       spentPoints: amount,
-      levelsGained: family.level - previousLevel,
+      levelsGained: child.level - previousLevel,
     };
   },
 
   /** Allows a parent to manually grant bonus points directly to the child's balance. */
-  async awardPoints(familyId: string, points?: number) {
-    const family = store.data.families.find((item) => item._id === familyId);
-    if (!family) {
-      throw new HttpError(404, 'Family not found.');
-    }
+  async awardPoints(familyId: string, childId?: string, points?: number) {
+    const family = getFamily(familyId);
+    const child = getChild(family, childId);
     if (!Number.isSafeInteger(points) || Number(points) <= 0) {
       throw new HttpError(400, 'Points must be a positive whole number.');
     }
 
     const amount = Number(points);
-    family.childPoints += amount;
-    family.totalPointsEarned += amount;
+    child.childPoints += amount;
+    child.totalPointsEarned += amount;
 
     const historyEntry: HistoryEntry = {
       _id: generateId(),
       familyId,
+      childId: child._id,
       type: 'points_awarded',
       title: 'Points added by parent',
       pointsDelta: amount,
@@ -229,8 +277,96 @@ export const familyService = {
     await store.save();
 
     return {
-      childPoints: family.childPoints,
-      totalPointsEarned: family.totalPointsEarned,
+      childId: child._id,
+      childPoints: child.childPoints,
+      totalPointsEarned: child.totalPointsEarned,
     };
+  },
+
+  async addChild(
+    familyId: string,
+    input: { name?: string; avatar?: string }
+  ): Promise<ChildProfile> {
+    const family = getFamily(familyId);
+    if (family.children.length >= 6) {
+      throw new HttpError(400, 'A family can have at most 6 children.');
+    }
+    const name = input.name?.trim();
+    if (!name) throw new HttpError(400, 'Child name is required.');
+    assertChildNameAvailable(family, name);
+    const child: ChildProfile = {
+      _id: generateId(),
+      name,
+      role: 'child',
+      avatar: input.avatar || '🦊',
+      childPoints: 0,
+      totalPointsEarned: 0,
+      level: 1,
+      experiencePoints: 0,
+      createdAt: new Date().toISOString(),
+    };
+    family.children.push(child);
+    await store.save();
+    return child;
+  },
+
+  async updateChild(
+    familyId: string,
+    childId: string,
+    input: { name?: string; avatar?: string; phone?: string }
+  ): Promise<ChildProfile> {
+    const family = getFamily(familyId);
+    const child = getChild(family, childId);
+    if (input.name !== undefined) {
+      const name = input.name.trim();
+      if (!name) throw new HttpError(400, 'Child name is required.');
+      assertChildNameAvailable(family, name, childId);
+      child.name = name;
+    }
+    if (input.avatar !== undefined) {
+      if (!input.avatar.trim()) throw new HttpError(400, 'Child avatar is required.');
+      child.avatar = input.avatar.trim();
+    }
+    if (input.phone !== undefined) {
+      if (input.phone.trim() && !/^\+[1-9]\d{1,14}$/.test(input.phone.trim())) {
+        throw new HttpError(400, 'Phone must be in E.164 format.');
+      }
+      child.phone = input.phone.trim() || undefined;
+    }
+    await store.save();
+    return child;
+  },
+
+  async removeChild(familyId: string, childId: string): Promise<{ deleted: boolean }> {
+    const family = getFamily(familyId);
+    const child = getChild(family, childId);
+    if (family.children.length === 1) {
+      throw new HttpError(400, 'A family must have at least 1 child.');
+    }
+    const hasOpenTasks = store.data.tasks.some(
+      (task) =>
+        task.familyId === familyId &&
+        task.childId === child._id &&
+        task.verificationStatus !== 'confirmed'
+    );
+    const hasPendingClaims = store.data.rewardClaims.some(
+      (claim) =>
+        claim.familyId === familyId &&
+        claim.childId === child._id &&
+        claim.status === 'pending'
+    );
+    if (hasOpenTasks || hasPendingClaims) {
+      throw new HttpError(409, 'Child has open tasks or claims.');
+    }
+
+    family.children = family.children.filter((item) => item._id !== child._id);
+    store.data.tasks = store.data.tasks.filter(
+      (task) => !(task.familyId === familyId && task.childId === child._id)
+    );
+    store.data.rewardClaims = store.data.rewardClaims.filter(
+      (claim) => !(claim.familyId === familyId && claim.childId === child._id)
+    );
+    await store.save();
+    return { deleted: true };
   },
 };

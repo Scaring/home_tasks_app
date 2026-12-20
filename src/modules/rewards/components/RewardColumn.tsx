@@ -5,13 +5,20 @@
  */
 
 import { Gift, Plus, Trash2 } from 'lucide-react';
-import type { MemberRole, Reward } from '../../../../shared/types';
+import type {
+  ChildProfile,
+  MemberRole,
+  Reward,
+  RewardClaim,
+} from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
 
 interface RewardColumnProps {
   rewards: Reward[];
+  children: ChildProfile[];
+  activeChildId: string;
   childPoints: number;
-  pendingRewardIds: string[];
+  pendingClaims: RewardClaim[];
   role: MemberRole;
   onClaim: (rewardId: string) => void;
   onDelete: (rewardId: string) => void;
@@ -20,14 +27,22 @@ interface RewardColumnProps {
 
 export function RewardColumn({
   rewards,
+  children,
+  activeChildId,
   childPoints,
-  pendingRewardIds,
+  pendingClaims,
   role,
   onClaim,
   onDelete,
   onOpenCreate,
 }: RewardColumnProps) {
   const { t } = useI18n();
+  const visibleRewards = rewards.filter(
+    (reward) =>
+      role === 'parent' ||
+      reward.type !== 'personalized' ||
+      reward.targetChildIds.includes(activeChildId)
+  );
 
   return (
     <div className="board-column rewards-col">
@@ -36,7 +51,7 @@ export function RewardColumn({
           <Gift size={18} color="#d97706" /> {t('rewards')}
         </h3>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span className="col-count">{rewards.length}</span>
+          <span className="col-count">{visibleRewards.length}</span>
           {role === 'parent' && (
             <button className="btn btn-warning btn-sm" onClick={onOpenCreate}>
               <Plus size={14} /> {t('add')}
@@ -45,18 +60,46 @@ export function RewardColumn({
         </div>
       </div>
 
-      {rewards.length === 0 ? (
+      {visibleRewards.length === 0 ? (
         <div className="col-empty">
           {role === 'parent' ? t('noRewardsParent') : t('noRewardsChild')}
         </div>
       ) : (
-        rewards.map((reward) => {
+        visibleRewards.map((reward) => {
+          const rewardClaims = pendingClaims.filter(
+            (claim) => claim.rewardId === reward._id
+          );
+          const requiredPoints =
+            reward.type === 'group'
+              ? reward.costPoints / Math.max(1, reward.targetChildIds.length)
+              : reward.costPoints;
           const pct = Math.min(
             100,
-            Math.round((childPoints / reward.costPoints) * 100)
+            Math.round((childPoints / requiredPoints) * 100)
           );
-          const canAfford = childPoints >= reward.costPoints;
-          const isPending = pendingRewardIds.includes(reward._id);
+          const canAfford = childPoints >= requiredPoints;
+          const ownClaim = rewardClaims.find(
+            (claim) => claim.childId === activeChildId
+          );
+          const reservedByAnotherChild =
+            reward.type === 'common' &&
+            rewardClaims.some((claim) => claim.childId !== activeChildId);
+          const groupComplete =
+            reward.type === 'group' &&
+            reward.targetChildIds.every((childId) =>
+              rewardClaims.some((claim) => claim.childId === childId)
+            );
+          const typeLabel = t(`${reward.type}Reward` as
+            | 'commonReward'
+            | 'personalizedReward'
+            | 'groupReward');
+          const disabledReason = ownClaim
+            ? t('rewardPendingApproval')
+            : reservedByAnotherChild
+              ? t('rewardReserved')
+              : !canAfford
+                ? t('needMorePts', { n: requiredPoints - childPoints })
+                : t('claimReward');
 
           return (
             <div key={reward._id} className="reward-card">
@@ -66,7 +109,13 @@ export function RewardColumn({
                   <div>
                     <h4 className="task-title">{reward.title}</h4>
                     <span className="points-badge">
-                      ⭐ {reward.costPoints} {t('pts')}
+                      ⭐{' '}
+                      {reward.type === 'group'
+                        ? `${requiredPoints} ${t('pointsEach')}`
+                        : `${reward.costPoints} ${t('pts')}`}
+                    </span>
+                    <span className={`reward-type-badge ${reward.type}`}>
+                      {typeLabel}
                     </span>
                   </div>
                 </div>
@@ -85,6 +134,27 @@ export function RewardColumn({
                 <p className="task-desc">{reward.description}</p>
               )}
 
+              {reward.type === 'personalized' && (
+                <div className="reward-target">
+                  {t('onlyFor')}:{' '}
+                  {children
+                    .filter((child) =>
+                      reward.targetChildIds.includes(child._id)
+                    )
+                    .map((child) => `${child.avatar} ${child.name}`)
+                    .join(', ')}
+                </div>
+              )}
+              {reward.type === 'group' && (
+                <div className="reward-target">
+                  {t('groupContributions', {
+                    current: rewardClaims.length,
+                    total: reward.targetChildIds.length,
+                  })}
+                  {groupComplete ? ` • ${t('readyForApproval')}` : ''}
+                </div>
+              )}
+
               <div>
                 <div
                   style={{
@@ -98,8 +168,8 @@ export function RewardColumn({
                 >
                   <span>{t('progress')}</span>
                   <span>
-                    {Math.min(childPoints, reward.costPoints)} /{' '}
-                    {reward.costPoints} {t('pts')} ({pct}%)
+                    {Math.min(childPoints, requiredPoints)} / {requiredPoints}{' '}
+                    {t('pts')} ({pct}%)
                   </span>
                 </div>
                 <div className="progress-track">
@@ -110,16 +180,14 @@ export function RewardColumn({
               {role === 'child' && (
                 <button
                   className={`btn btn-sm ${
-                    canAfford && !isPending ? 'btn-success' : 'btn-ghost'
+                    canAfford && !ownClaim && !reservedByAnotherChild
+                      ? 'btn-success'
+                      : 'btn-ghost'
                   }`}
-                  disabled={!canAfford || isPending}
+                  disabled={!canAfford || Boolean(ownClaim) || reservedByAnotherChild}
                   onClick={() => onClaim(reward._id)}
                 >
-                  {isPending
-                    ? t('rewardPendingApproval')
-                    : canAfford
-                      ? t('claimReward')
-                      : t('needMorePts', { n: reward.costPoints - childPoints })}
+                  {disabledReason}
                 </button>
               )}
             </div>

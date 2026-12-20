@@ -5,11 +5,16 @@
 
 import { useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
-import type { Category, TaskRecurrence } from '../../../../shared/types';
+import type {
+  Category,
+  ChildProfile,
+  TaskRecurrence,
+} from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
 
 interface CreateTaskModalProps {
   categories: Category[];
+  children: ChildProfile[];
   onClose: () => void;
   onCreate: (payload: {
     title: string;
@@ -19,11 +24,13 @@ interface CreateTaskModalProps {
     bonusPoints: number;
     deadline?: string;
     recurrence: TaskRecurrence;
+    childIds: string[];
   }) => Promise<void>;
 }
 
 export function CreateTaskModal({
   categories,
+  children,
   onClose,
   onCreate,
 }: CreateTaskModalProps) {
@@ -37,6 +44,7 @@ export function CreateTaskModal({
   const [deadlineEnabled, setDeadlineEnabled] = useState(false);
   const [recurrence, setRecurrence] = useState<TaskRecurrence>('one-time');
   const [saving, setSaving] = useState(false);
+  const [childIds, setChildIds] = useState(children.map((child) => child._id));
 
   const handleRecurrenceChange = (nextRecurrence: TaskRecurrence) => {
     setRecurrence(nextRecurrence);
@@ -68,6 +76,7 @@ export function CreateTaskModal({
             : new Date(deadline).toISOString()
           : undefined,
         recurrence,
+        childIds,
       });
       onClose();
     } finally {
@@ -85,6 +94,27 @@ export function CreateTaskModal({
           </button>
         </div>
         <form className="form-grid" onSubmit={handleSubmit}>
+          <div className="field">
+            <label>{t('assignTo')}</label>
+            <div className="child-checkbox-list">
+              {children.map((child) => (
+                <label key={child._id} className="child-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={childIds.includes(child._id)}
+                    onChange={(event) =>
+                      setChildIds((current) =>
+                        event.target.checked
+                          ? [...current, child._id]
+                          : current.filter((id) => id !== child._id)
+                      )
+                    }
+                  />
+                  {child.avatar} {child.name}
+                </label>
+              ))}
+            </div>
+          </div>
           <div className="field">
             <label>{t('questTitle')}</label>
             <input
@@ -181,7 +211,11 @@ export function CreateTaskModal({
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               {t('cancel')}
             </button>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={saving || childIds.length === 0}
+            >
               {saving ? t('creating') : t('createQuestBtn')}
             </button>
           </div>
