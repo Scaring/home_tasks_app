@@ -89,7 +89,6 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
         role={role}
         families={families}
         dashboard={dashboard}
-        onSelectFamily={actions.handleSelectFamily}
         onOpenNewFamily={() => modals.setShowFamilyModal(true)}
       />
 
