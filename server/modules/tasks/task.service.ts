@@ -52,7 +52,7 @@ function getTaskDeadline(task: Task, completedTime: Date): Date | undefined {
 
 export const taskService = {
   /** Parent creates a new one-time or daily task in Backlog. */
-  createTask(
+  async createTask(
     familyId: string,
     input: {
       title?: string;
@@ -63,7 +63,7 @@ export const taskService = {
       deadline?: string;
       recurrence?: TaskRecurrence;
     }
-  ): Task {
+  ): Promise<Task> {
     if (!input.title?.trim()) {
       throw new HttpError(400, 'Task title is required.');
     }
@@ -98,15 +98,15 @@ export const taskService = {
     };
 
     store.data.tasks.push(task);
-    store.save();
+    await store.save();
     return task;
   },
 
   /** Child suggests an extra task for parent approval and point estimation. */
-  suggestTask(
+  async suggestTask(
     familyId: string,
     input: { title?: string; description?: string; categoryId?: string }
-  ): Task {
+  ): Promise<Task> {
     const family = store.data.families.find((f) => f._id === familyId);
     if (!family) {
       throw new HttpError(404, 'Family not found.');
@@ -133,12 +133,12 @@ export const taskService = {
     };
 
     store.data.tasks.push(suggestion);
-    store.save();
+    await store.save();
     return suggestion;
   },
 
   /** Parent approves a child's suggestion, assigns points/deadline, and moves it to Backlog. */
-  approveSuggestion(
+  async approveSuggestion(
     familyId: string,
     taskId: string,
     input: {
@@ -148,7 +148,7 @@ export const taskService = {
       recurrence?: TaskRecurrence;
       categoryId?: string;
     }
-  ): Task {
+  ): Promise<Task> {
     const task = store.data.tasks.find(
       (t) => t._id === taskId && t.familyId === familyId && t.isSuggestion
     );
@@ -179,12 +179,12 @@ export const taskService = {
       task.lastResetDate = getTodayDateKey();
     }
 
-    store.save();
+    await store.save();
     return task;
   },
 
   /** Moves a task between `backlog`, `in_progress`, and `done`. */
-  updateStatus(familyId: string, taskId: string, status?: TaskStatus): Task {
+  async updateStatus(familyId: string, taskId: string, status?: TaskStatus): Promise<Task> {
     if (!status || !['backlog', 'in_progress', 'done'].includes(status)) {
       throw new HttpError(400, 'Invalid status.');
     }
@@ -208,7 +208,7 @@ export const taskService = {
       task.verificationStatus = 'none';
     }
 
-    store.save();
+    await store.save();
     return task;
   },
 
@@ -218,7 +218,7 @@ export const taskService = {
    * - `confirm`: calculates early-bird bonus + level perk bonus + XP, updates the
    *   family's balance/level, and appends a `task_completed` entry to `history`.
    */
-  confirmTask(familyId: string, taskId: string, action?: 'confirm' | 'reject') {
+  async confirmTask(familyId: string, taskId: string, action?: 'confirm' | 'reject') {
     const family = store.data.families.find((f) => f._id === familyId);
     const task = store.data.tasks.find(
       (t) => t._id === taskId && t.familyId === familyId && !t.isSuggestion
@@ -232,7 +232,7 @@ export const taskService = {
       task.status = 'in_progress';
       task.verificationStatus = 'none';
       task.completedAt = undefined;
-      store.save();
+      await store.save();
       return { task };
     }
 
@@ -284,7 +284,7 @@ export const taskService = {
     };
 
     store.data.history.push(historyEntry);
-    store.save();
+    await store.save();
 
     return {
       task,
@@ -297,7 +297,7 @@ export const taskService = {
   },
 
   /** Deletes an active task or declines a child's suggestion. */
-  deleteTask(familyId: string, taskId: string): { deleted: boolean } {
+  async deleteTask(familyId: string, taskId: string): Promise<{ deleted: boolean }> {
     const idx = store.data.tasks.findIndex(
       (t) => t._id === taskId && t.familyId === familyId
     );
@@ -305,7 +305,7 @@ export const taskService = {
       throw new HttpError(404, 'Task not found.');
     }
     store.data.tasks.splice(idx, 1);
-    store.save();
+    await store.save();
     return { deleted: true };
   },
 };

@@ -43,12 +43,12 @@ export const familyService = {
   },
 
   /** Creates a new family (1–2 parents + 1 child) and seeds its 4 core categories. */
-  createFamily(input: {
+  async createFamily(input: {
     name?: string;
     parents?: Array<{ name: string; avatar?: string }>;
     child?: { name: string; avatar?: string };
     parentPin?: string;
-  }): FamilySummary {
+  }): Promise<FamilySummary> {
     if (!input.name?.trim()) {
       throw new HttpError(400, 'Family name is required.');
     }
@@ -90,7 +90,7 @@ export const familyService = {
     const categories = createDefaultCategories(familyId);
     store.data.families.push(family);
     store.data.categories.push(...categories);
-    store.save();
+    await store.save();
 
     return sanitizeFamily(family);
   },
@@ -112,13 +112,13 @@ export const familyService = {
    * Ensures daily recurring tasks and yesterday's completed one-time tasks
    * are synchronized before returning the payload.
    */
-  getDashboard(familyId: string): DashboardData {
+  async getDashboard(familyId: string): Promise<DashboardData> {
     const family = store.data.families.find((f) => f._id === familyId);
     if (!family) {
       throw new HttpError(404, 'Family not found.');
     }
 
-    store.syncTasksForFamily(familyId);
+    await store.syncTasksForFamily(familyId);
 
     const categories = store.data.categories.filter((c) => c.familyId === familyId);
     const allTasks = store.data.tasks.filter((t) => t.familyId === familyId);
@@ -148,7 +148,7 @@ export const familyService = {
    * Converts spendable balance points into experience points (1:1 ratio).
    * Automatically upgrades the child's level when XP crosses a threshold and logs history.
    */
-  spendPointsForExperience(familyId: string, points?: number) {
+  async spendPointsForExperience(familyId: string, points?: number) {
     const family = store.data.families.find((item) => item._id === familyId);
     if (!family) {
       throw new HttpError(404, 'Family not found.');
@@ -191,7 +191,7 @@ export const familyService = {
         timestamp: new Date().toISOString(),
       });
     }
-    store.save();
+    await store.save();
 
     return {
       level: family.level,
@@ -203,7 +203,7 @@ export const familyService = {
   },
 
   /** Allows a parent to manually grant bonus points directly to the child's balance. */
-  awardPoints(familyId: string, points?: number) {
+  async awardPoints(familyId: string, points?: number) {
     const family = store.data.families.find((item) => item._id === familyId);
     if (!family) {
       throw new HttpError(404, 'Family not found.');
@@ -226,7 +226,7 @@ export const familyService = {
       timestamp: new Date().toISOString(),
     };
     store.data.history.push(historyEntry);
-    store.save();
+    await store.save();
 
     return {
       childPoints: family.childPoints,

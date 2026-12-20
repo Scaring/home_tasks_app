@@ -1,11 +1,13 @@
 /**
- * In-memory database backed by a JSON file (`server/data/db.json`).
- * Structured with MongoDB-style collections and `_id` identifiers so it can be
- * replaced by a MongoDB repository layer without changing domain services.
+ * MongoDB-backed database store.
+ * Domain services keep using the existing in-memory-shaped collections, while
+ * mutations are persisted to MongoDB and read from MongoDB at startup.
  */
 
+import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
+import { MongoClient, type Db } from 'mongodb';
 import {
   buildSeedData,
   getTodayDateKey,
@@ -20,60 +22,143 @@ export {
   type DatabaseSchema,
 } from './seed.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'server', 'data');
-const DATA_FILE = path.join(DATA_DIR, 'db.json');
+const DATA_FILE = path.join(process.cwd(), 'server', 'data', 'db.json');
 
-class InMemoryFileStore {
+class MongoDatabaseStore {
   private db: DatabaseSchema;
+  private client: MongoClient;
+  private database: Db | null = null;
+  private readonly databaseName: string;
 
   constructor() {
-    this.db = this.load();
+    const uri = process.env.MONGODB_URI;
+    this.databaseName = process.env.MONGODB_DB_NAME?.replace(/^"|"$/g, '') || '';
+
+    if (!uri) {
+      throw new Error('MONGODB_URI is not configured.');
+    }
+    if (!this.databaseName) {
+      throw new Error('MONGODB_DB_NAME is not configured.');
+    }
+
+    this.client = new MongoClient(uri);
+    this.db = {
+      families: [],
+      categories: [],
+      tasks: [],
+      rewards: [],
+      rewardClaims: [],
+      history: [],
+    };
   }
 
-  /**
-   * Loads persisted JSON data from disk and backfills newer schema fields
-   * (`rewardClaims`, `level`, `experiencePoints`) for older `db.json` files.
-   * Falls back to seeded demo data if no file exists or parsing fails.
-   */
-  private load(): DatabaseSchema {
+  public async initialize(): Promise<void> {
+    await this.client.connect();
+    this.database = this.client.db(this.databaseName);
+    await this.database.command({ ping: 1 });
+    console.log(`MongoDB connected to database "${this.databaseName}".`);
+
+    await this.load();
+  }
+
+  public async close(): Promise<void> {
+    await this.client.close();
+  }
+
+  private async load(): Promise<void> {
+    if (!this.database) {
+      throw new Error('MongoDB is not initialized.');
+    }
+
+    const [
+      families,
+      categories,
+      tasks,
+      rewards,
+      rewardClaims,
+      history,
+    ] = await Promise.all([
+      this.database.collection('families').find().toArray(),
+      this.database.collection('categories').find().toArray(),
+      this.database.collection('tasks').find().toArray(),
+      this.database.collection('rewards').find().toArray(),
+      this.database.collection('reward_claims').find().toArray(),
+      this.database.collection('history').find().toArray(),
+    ]);
+
+    const validFamilies = families.filter((item) => typeof item.name === 'string');
+    const validCategories = categories.filter((item) => typeof item.name === 'string');
+    const validTasks = tasks.filter((item) => typeof item.title === 'string');
+    const validRewards = rewards.filter((item) => typeof item.title === 'string');
+    const validRewardClaims = rewardClaims.filter((item) => typeof item.rewardId === 'string');
+    const validHistory = history.filter((item) => typeof item.type === 'string');
+
+    const hasMongoData =
+      validFamilies.length > 0 ||
+      validCategories.length > 0 ||
+      validTasks.length > 0 ||
+      validRewards.length > 0 ||
+      validRewardClaims.length > 0 ||
+      validHistory.length > 0;
+
+    if (hasMongoData) {
+      this.db = {
+        families: validFamilies as unknown as DatabaseSchema['families'],
+        categories: validCategories as unknown as DatabaseSchema['categories'],
+        tasks: validTasks as unknown as DatabaseSchema['tasks'],
+        rewards: validRewards as unknown as DatabaseSchema['rewards'],
+        rewardClaims: validRewardClaims as unknown as DatabaseSchema['rewardClaims'],
+        history: validHistory as unknown as DatabaseSchema['history'],
+      };
+      return;
+    }
+
+    let seeded = false;
     try {
       if (fs.existsSync(DATA_FILE)) {
         const raw = fs.readFileSync(DATA_FILE, 'utf-8');
         const data = JSON.parse(raw) as DatabaseSchema;
         data.rewardClaims ??= [];
-
-        for (const family of data.families) {
-          if (!Number.isInteger(family.level) || family.level < 1 || family.level > 4) {
-            family.level = Math.max(
-              1,
-              Math.min(4, Math.floor(family.totalPointsEarned / 100) + 1)
-            );
-          }
-          if (!Number.isSafeInteger(family.experiencePoints) || family.experiencePoints < 0) {
-            family.experiencePoints = data.history
-              .filter(
-                (entry) =>
-                  entry.familyId === family._id && entry.type === 'task_completed'
-              )
-              .reduce((total, entry) => total + Math.floor(entry.pointsDelta / 10), 0);
-          }
-        }
-        return data;
+        this.db = data;
+        seeded = true;
       }
     } catch (err) {
-      console.error('Failed to load db.json, re-seeding:', err);
+      console.error('Failed to migrate db.json; generating seed data:', err);
     }
 
-    const seed = buildSeedData();
-    this.db = seed;
-    this.save();
-    return seed;
+    if (!seeded) {
+      this.db = buildSeedData();
+    }
+
+    await this.save();
+    console.log('Initialized MongoDB with ' + (seeded ? 'migrated JSON data.' : 'seed data.'));
   }
 
-  /** Flushes the current in-memory collections to `server/data/db.json`. */
-  public save(): void {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(DATA_FILE, JSON.stringify(this.db, null, 2), 'utf-8');
+  /** Replaces each collection snapshot after a domain mutation. */
+  public async save(): Promise<void> {
+    if (!this.database) {
+      throw new Error('MongoDB is not initialized.');
+    }
+
+    await Promise.all([
+      this.replaceCollection('families', this.db.families),
+      this.replaceCollection('categories', this.db.categories),
+      this.replaceCollection('tasks', this.db.tasks),
+      this.replaceCollection('rewards', this.db.rewards),
+      this.replaceCollection('reward_claims', this.db.rewardClaims),
+      this.replaceCollection('history', this.db.history),
+    ]);
+  }
+
+  private async replaceCollection(name: string, documents: unknown[]): Promise<void> {
+    if (!this.database) {
+      throw new Error('MongoDB is not initialized.');
+    }
+    const collection = this.database.collection(name);
+    await collection.deleteMany({});
+    if (documents.length > 0) {
+      await collection.insertMany(documents as object[]);
+    }
   }
 
   public get data(): DatabaseSchema {
@@ -85,7 +170,7 @@ class InMemoryFileStore {
    * 1. Removes confirmed one-time tasks from previous days (they remain in `history`).
    * 2. Resets daily recurring tasks back to `backlog` when `lastResetDate !== today`.
    */
-  public syncTasksForFamily(familyId: string): void {
+  public async syncTasksForFamily(familyId: string): Promise<void> {
     const todayKey = getTodayDateKey();
     let changed = false;
 
@@ -122,9 +207,9 @@ class InMemoryFileStore {
     });
 
     if (changed) {
-      this.save();
+      await this.save();
     }
   }
 }
 
-export const store = new InMemoryFileStore();
+export const store = new MongoDatabaseStore();
