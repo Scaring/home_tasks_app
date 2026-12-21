@@ -1,11 +1,11 @@
 # Child Visual Themes + Noto Emoji: Implementation Spec
 
-Status: spec for implementation (to be built by a stronger coding agent). Builds on `docs/ui-redesign-proposals.md` and `docs/ui-ux-research.md`.
+Status: spec for implementation, decisions confirmed by owner. Builds on `docs/ui-redesign-proposals.md` and `docs/ui-ux-research.md`.
 
 ## 1. Decisions (owner-confirmed)
 
 1. The three palettes are used as **child-selectable visual themes**: **Playful** (was A), **Calm** (was B), **Warm** (was C).
-2. The theme is chosen by the child in the child's settings menu. A parent can also set it from the parent settings for each child.
+2. The theme is chosen by the child in the child's settings menu. A parent can also set it per child, and can lock a child's theme so the child cannot change it.
 3. Emoji: **Noto Emoji** (Google) for all icon-like emoji in the UI. Icons used as UI controls come from Noto Emoji too, so the icon set is one family.
 4. Age mode (Little / Junior / Explorer, per child) stays as decided. Theme and age mode are independent settings.
 
@@ -47,11 +47,16 @@ Fonts are self-hosted (no runtime call to Google Fonts). Verify each font's lice
 
 Defaults on child creation: Little → Playful, Junior → Warm, Explorer → Calm.
 
-### 2.4 Parent view theme
+### 2.4 Parent view theme (confirmed)
 
-The parent dashboard always uses **Calm** tokens and type, regardless of the child's theme, so the parent surface stays consistent for a multi-child family. Child-specific cards inside the parent view use the child's theme colour only as an accent (e.g. a small avatar ring).
+The parent dashboard always uses **Calm** tokens and type, regardless of any child's theme. Child-specific cards inside the parent view use the child's theme colour only as an accent (e.g. a small avatar ring).
 
-Open question for owner (section 7): should the parent view follow the active child's theme instead?
+### 2.5 Theme lock (confirmed)
+
+Each child has `themeLocked` (default `false`). A parent sets it in the parent settings for that child (PIN required). When `themeLocked` is `true`:
+- the child's "Look" section is read-only and shows "Locked by parent";
+- the server rejects child-side theme changes with 403;
+- the parent can still change the theme and unlock it.
 
 ## 3. Data changes
 
@@ -59,6 +64,7 @@ Open question for owner (section 7): should the parent view follow the active ch
 
 ```ts
 theme: 'playful' | 'calm' | 'warm';   // default from ageMode on creation
+themeLocked: boolean;                 // default false; set by parent only
 ageMode: 'little' | 'junior' | 'explorer';  // default 'junior'
 ```
 
@@ -68,7 +74,7 @@ Schema: add both fields with enums to `server/schemas/family.json` (children ite
 
 ## 4. Endpoints
 
-- `PATCH /families/:familyId/children/:childId` — accepts `theme` and `ageMode` (validated enums). Parent PIN required for changes made from the parent side. Child can change own `theme` without PIN (see section 5).
+- `PATCH /families/:familyId/children/:childId` — accepts `theme`, `ageMode`, `themeLocked` (validated). Parent PIN required for changes made from the parent side; `ageMode` and `themeLocked` are parent-only. Child can change own `theme` without PIN only when `themeLocked` is `false` (otherwise 403 `Theme is locked by a parent.`).
 - `GET /families/:familyId/dashboard?childId=` — response includes the child's `theme` and `ageMode`.
 
 Errors: 400 `Invalid theme.` / `Invalid age mode.`
@@ -77,7 +83,8 @@ Errors: 400 `Invalid theme.` / `Invalid age mode.`
 
 | Setting | Child (own profile) | Parent |
 |---|---|---|
-| Theme | yes (no PIN) | yes |
+| Theme | yes (no PIN, unless locked) | yes |
+| Theme lock | no | yes (PIN) |
 | Age mode | no | yes (PIN) |
 | Name, avatar | no | yes (PIN) |
 
@@ -149,12 +156,16 @@ Noto Emoji is published by Google. Before shipping, verify the licence of the ex
 - New: `src/theme/tokens.ts`, `src/theme/ThemeProvider.tsx`, `src/icons/iconMap.ts`, `src/icons/noto/*.svg`, `src/modules/settings/ChildLookSettings.tsx`, `src/modules/settings/ParentChildSettings.tsx`
 - Changed: `shared/entities/family.ts`, `server/schemas/family.json`, `server/modules/families/family.service.ts`, `server/modules/families/family.routes.ts`, `server/shared/database/store.ts` (migration), `server/shared/database/seed.ts`, `src/styles.css`, `src/app/*`, `src/features/auth/RegisterPage.tsx`, `src/modules/families/components/*`, `src/modules/board/*`, `src/modules/tasks/components/*`, `src/modules/rewards/components/*`, `src/i18n.tsx`, and the 14 files that currently contain emoji.
 
-## 10. Open questions for the owner
+## 10. Decisions (owner-confirmed)
 
-1. Parent view: always Calm (current spec), or follow the active child's theme?
-2. Should a parent be able to lock the child's theme (so the child cannot change it)?
-3. Confirm the default theme per age mode (section 2.3).
-4. Warm and Calm danger colours are new; approve or pick your own.
+1. Parent view: always Calm.
+2. Parent can lock a child's theme in settings (section 2.5).
+3. Theme defaults per age mode (section 2.3): confirmed.
+4. Warm and Calm danger colours: approved.
+
+## 10a. Remaining open questions
+
+None for the owner. Implementation may proceed once this spec is merged.
 
 ## 11. Suggested implementation order
 
