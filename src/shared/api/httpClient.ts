@@ -8,8 +8,11 @@ export async function request<T>(url: string, options?: RequestInit): Promise<T>
   let res: Response;
   try {
     res = await fetch(url, {
-      headers: { 'Content-Type': 'application/json' },
       ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options?.headers as Record<string, string> | undefined),
+      },
     });
   } catch {
     throw new Error(

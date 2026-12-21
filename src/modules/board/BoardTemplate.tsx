@@ -389,11 +389,16 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
         <FamilyModal
           family={dashboard.family}
           role={role}
+          activeChild={activeChild}
+          hasParentAuth={controller.hasParentAuth}
           onClose={() => modals.setShowFamilyModal(false)}
           onCreate={actions.handleCreateFamily}
           onAddChild={actions.handleAddChild}
           onUpdateChild={actions.handleUpdateChild}
           onRemoveChild={actions.handleRemoveChild}
+          onUnlockParent={actions.handleUnlockParentSettings}
+          onChangeOwnTheme={actions.handleChangeOwnTheme}
+          onUpdateChildSettings={actions.handleUpdateChildSettings}
         />
       )}
 

@@ -1,60 +1,124 @@
 /**
  * Modal dialog for application settings and family creation.
+ * Child view: language + own "Look". Parent view (behind the PIN): manage
+ * children plus each child's theme, age mode and theme lock.
  */
 
 import { useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
 import { useI18n, type Language } from '../../../i18n';
-import type { FamilySummary, MemberRole } from '../../../../shared/types';
+import {
+  AGE_MODES,
+  DEFAULT_AGE_MODE,
+  type AgeMode,
+  type ChildProfile,
+  type ChildTheme,
+  type FamilySummary,
+  type MemberRole,
+} from '../../../../shared/types';
+import { Emoji, Icon } from '../../../icons/Icon';
+import { emojiFor } from '../../../icons/iconMap';
+import { AGE_MODE_LABEL_KEYS } from '../../../theme/labels';
+import { ChildLookSettings } from '../../settings/ChildLookSettings';
+import { ParentChildSettings, ParentPinGate } from '../../settings/ParentChildSettings';
+import { AvatarPicker } from './AvatarPicker';
+
+type NewChild = { name: string; avatar: string; ageMode: AgeMode };
 
 interface FamilyModalProps {
   onClose: () => void;
   family?: FamilySummary;
   role?: MemberRole;
+  activeChild?: ChildProfile;
+  hasParentAuth?: boolean;
   onCreate: (payload: {
     name: string;
     parents: Array<{ name: string; avatar: string }>;
-    children: Array<{ name: string; avatar: string }>;
+    children: NewChild[];
     parentPin?: string;
   }) => Promise<void>;
-  onAddChild?: (payload: { name: string; avatar?: string }) => Promise<void>;
+  onAddChild?: (payload: { name: string; avatar?: string; ageMode?: AgeMode }) => Promise<void>;
   onUpdateChild?: (
     childId: string,
     payload: { name: string }
   ) => Promise<void>;
   onRemoveChild?: (childId: string) => Promise<void>;
+  onUnlockParent?: (pin: string) => Promise<boolean>;
+  onChangeOwnTheme?: (theme: ChildTheme) => Promise<void>;
+  onUpdateChildSettings?: (
+    childId: string,
+    patch: { theme?: ChildTheme; ageMode?: AgeMode; themeLocked?: boolean }
+  ) => Promise<void>;
+}
+
+function AgeModeSelect({
+  id,
+  value,
+  onChange,
+}: {
+  id?: string;
+  value: AgeMode;
+  onChange: (ageMode: AgeMode) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <select
+      id={id}
+      aria-label={t('ageMode')}
+      value={value}
+      onChange={(event) => onChange(event.target.value as AgeMode)}
+    >
+      {AGE_MODES.map((ageMode) => (
+        <option key={ageMode} value={ageMode}>
+          {t(AGE_MODE_LABEL_KEYS[ageMode])}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 export function FamilyModal({
   onClose,
   family,
   role = 'parent',
+  activeChild,
+  hasParentAuth = false,
   onCreate,
   onAddChild,
   onUpdateChild,
   onRemoveChild,
+  onUnlockParent,
+  onChangeOwnTheme,
+  onUpdateChildSettings,
 }: FamilyModalProps) {
   const { lang, setLang, t } = useI18n();
   const [name, setName] = useState('');
   const [parent1, setParent1] = useState('');
   const [hasSecondParent, setHasSecondParent] = useState(true);
   const [parent2, setParent2] = useState('');
-  const [children, setChildren] = useState([{ name: '', avatar: '🦊' }]);
+  const [children, setChildren] = useState<NewChild[]>([
+    { name: '', avatar: emojiFor('avatar.fox'), ageMode: DEFAULT_AGE_MODE },
+  ]);
   const [newChildName, setNewChildName] = useState('');
-  const [newChildAvatar, setNewChildAvatar] = useState('🦊');
+  const [newChildAvatar, setNewChildAvatar] = useState(emojiFor('avatar.fox'));
+  const [newChildAgeMode, setNewChildAgeMode] = useState<AgeMode>(DEFAULT_AGE_MODE);
   const [editedChildNames, setEditedChildNames] = useState<Record<string, string>>({});
   const [parentPin, setParentPin] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const updateNewChild = (index: number, patch: Partial<NewChild>) =>
+    setChildren((current) =>
+      current.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item))
+    );
 
   /** Validates member inputs and delegates creation to the parent handler. */
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
 
-    const parents = [{ name: parent1.trim(), avatar: '🦸‍♀️' }];
+    const parents = [{ name: parent1.trim(), avatar: emojiFor('avatar.parent-1') }];
     if (hasSecondParent && parent2.trim()) {
-      parents.push({ name: parent2.trim(), avatar: '🦸‍♂️' });
+      parents.push({ name: parent2.trim(), avatar: emojiFor('avatar.parent-2') });
     }
 
     if (!name.trim() || !parents[0].name || children.some((child) => !child.name.trim())) {
@@ -67,10 +131,7 @@ export function FamilyModal({
       await onCreate({
         name: name.trim(),
         parents,
-        children: children.map((child) => ({
-          name: child.name.trim(),
-          avatar: child.avatar,
-        })),
+        children: children.map((child) => ({ ...child, name: child.name.trim() })),
         parentPin: parentPin.trim() || undefined,
       });
       onClose();
@@ -81,18 +142,26 @@ export function FamilyModal({
     }
   };
 
+  const showParentSettings = family && role === 'parent';
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`modal-card ${showParentSettings ? 'modal-wide' : ''}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h2>{family ? t('settings') : t('createFamilyTitle')}</h2>
+          <h2>
+            {family && <Icon name="nav.settings" />}
+            {family ? t('settings') : t('createFamilyTitle')}
+          </h2>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={onClose}
             aria-label={t('close')}
           >
-            <X size={16} />
+            <Icon name="action.close" />
           </button>
         </div>
 
@@ -119,7 +188,13 @@ export function FamilyModal({
         {family ? (
           <div className="form-grid">
             {error && <div className="error-banner">{error}</div>}
-            {role === 'parent' && (
+            {role === 'child' && activeChild && onChangeOwnTheme && (
+              <ChildLookSettings child={activeChild} onChangeTheme={onChangeOwnTheme} />
+            )}
+            {showParentSettings && !hasParentAuth && onUnlockParent && (
+              <ParentPinGate onUnlock={onUnlockParent} />
+            )}
+            {showParentSettings && hasParentAuth && (
               <section className="settings-section">
                 <h3>{t('manageChildren')}</h3>
                 <div className="children-fields">
@@ -128,7 +203,9 @@ export function FamilyModal({
                     const nameChanged = editedName.trim() !== child.name;
                     return (
                       <div className="child-edit-row child-settings-row" key={child._id}>
-                        <span className="child-avatar" aria-hidden="true">{child.avatar}</span>
+                        <span className="child-avatar">
+                          <Emoji char={child.avatar} />
+                        </span>
                         <input
                           aria-label={t('childName')}
                           value={editedName}
@@ -187,47 +264,51 @@ export function FamilyModal({
                     );
                   })}
                 </div>
-                <div className="child-edit-row add-child-row">
-                  <input
-                    placeholder={t('childNamePlaceholder')}
-                    value={newChildName}
-                    onChange={(event) => setNewChildName(event.target.value)}
-                  />
-                  <select
-                    aria-label={t('childAvatar')}
+                <div className="new-child-block add-child-block">
+                  <div className="child-edit-row add-child-row">
+                    <input
+                      placeholder={t('childNamePlaceholder')}
+                      aria-label={t('childName')}
+                      value={newChildName}
+                      onChange={(event) => setNewChildName(event.target.value)}
+                    />
+                    <AgeModeSelect value={newChildAgeMode} onChange={setNewChildAgeMode} />
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={submitting || !newChildName.trim() || family.children.length >= 6}
+                      onClick={async () => {
+                        if (!onAddChild) return;
+                        setSubmitting(true);
+                        setError('');
+                        try {
+                          await onAddChild({
+                            name: newChildName.trim(),
+                            avatar: newChildAvatar,
+                            ageMode: newChildAgeMode,
+                          });
+                          setNewChildName('');
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : t('childAddFailed'));
+                        } finally {
+                          setSubmitting(false);
+                        }
+                      }}
+                    >
+                      {t('addChild')}
+                    </button>
+                  </div>
+                  <AvatarPicker
+                    label={t('childAvatar')}
                     value={newChildAvatar}
-                    onChange={(event) => setNewChildAvatar(event.target.value)}
-                  >
-                    {['🦊', '🦄', '🐼', '🦁', '🚀', '🦖'].map((avatar) => (
-                      <option key={avatar} value={avatar}>{avatar}</option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={submitting || !newChildName.trim() || family.children.length >= 6}
-                    onClick={async () => {
-                      if (!onAddChild) return;
-                      setSubmitting(true);
-                      setError('');
-                      try {
-                        await onAddChild({
-                          name: newChildName.trim(),
-                          avatar: newChildAvatar,
-                        });
-                        setNewChildName('');
-                      } catch (err) {
-                        setError(err instanceof Error ? err.message : t('childAddFailed'));
-                      } finally {
-                        setSubmitting(false);
-                      }
-                    }}
-                  >
-                    {t('addChild')}
-                  </button>
+                    onChange={setNewChildAvatar}
+                  />
                 </div>
                 <small>{t('maxChildren')}</small>
               </section>
+            )}
+            {showParentSettings && hasParentAuth && onUpdateChildSettings && (
+              <ParentChildSettings children={family.children} onUpdate={onUpdateChildSettings} />
             )}
             <div className="modal-footer">
               <button type="button" className="btn btn-ghost" onClick={onClose}>
@@ -263,7 +344,7 @@ export function FamilyModal({
             <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <input
                 type="checkbox"
-                style={{ width: 'auto' }}
+                style={{ width: 'auto', minHeight: 0 }}
                 checked={hasSecondParent}
                 onChange={(e) => setHasSecondParent(e.target.checked)}
               />
@@ -281,48 +362,36 @@ export function FamilyModal({
           <div className="field">
             <label>{t('children')}</label>
             {children.map((child, index) => (
-              <div className="child-edit-row" key={index}>
-                <input
-                  placeholder={t('childNamePlaceholder')}
-                  value={child.name}
-                  onChange={(event) =>
-                    setChildren((current) =>
-                      current.map((item, itemIndex) =>
-                        itemIndex === index
-                          ? { ...item, name: event.target.value }
-                          : item
-                      )
-                    )
-                  }
-                  required
-                />
-                <select
+              <div className="new-child-block" key={index}>
+                <div className="child-edit-row">
+                  <input
+                    placeholder={t('childNamePlaceholder')}
+                    aria-label={t('childName')}
+                    value={child.name}
+                    onChange={(event) => updateNewChild(index, { name: event.target.value })}
+                    required
+                  />
+                  <AgeModeSelect
+                    value={child.ageMode}
+                    onChange={(ageMode) => updateNewChild(index, { ageMode })}
+                  />
+                  {children.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() => setChildren((current) =>
+                        current.filter((_, itemIndex) => itemIndex !== index)
+                      )}
+                    >
+                      {t('removeChild')}
+                    </button>
+                  )}
+                </div>
+                <AvatarPicker
+                  label={t('childAvatar')}
                   value={child.avatar}
-                  onChange={(event) =>
-                    setChildren((current) =>
-                      current.map((item, itemIndex) =>
-                        itemIndex === index
-                          ? { ...item, avatar: event.target.value }
-                          : item
-                      )
-                    )
-                  }
-                >
-                  {['🦊', '🦁', '🐼', '🦄', '🚀', '🦖'].map((avatar) => (
-                    <option key={avatar} value={avatar}>{avatar}</option>
-                  ))}
-                </select>
-                {children.length > 1 && (
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-sm"
-                    onClick={() => setChildren((current) =>
-                      current.filter((_, itemIndex) => itemIndex !== index)
-                    )}
-                  >
-                    {t('removeChild')}
-                  </button>
-                )}
+                  onChange={(avatar) => updateNewChild(index, { avatar })}
+                />
               </div>
             ))}
             <button
@@ -331,7 +400,7 @@ export function FamilyModal({
               disabled={children.length >= 6}
               onClick={() => setChildren((current) => [
                 ...current,
-                { name: '', avatar: '🦄' },
+                { name: '', avatar: emojiFor('avatar.unicorn'), ageMode: DEFAULT_AGE_MODE },
               ])}
             >
               {t('addChild')}
