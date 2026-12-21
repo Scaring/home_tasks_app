@@ -77,7 +77,7 @@ export function TaskCard({
       <div className="task-top">
         <span
           className="cat-pill"
-          style={{ background: category?.color || '#64748b' }}
+          style={{ background: category?.color || 'var(--color-text-muted)' }}
         >
           {category?.icon || '📌'}{' '}
           {category ? translateCategoryName(category.name) : t('general')}
@@ -114,18 +114,12 @@ export function TaskCard({
           </span>
         )}
         {isPending && (
-          <span
-            className="meta-chip"
-            style={{ color: '#b45309', borderColor: '#fcd34d' }}
-          >
+          <span className="meta-chip status-chip pending">
             ⏳ {t('waitingParent')}
           </span>
         )}
         {isConfirmed && (
-          <span
-            className="meta-chip"
-            style={{ color: '#047857', borderColor: '#6ee7b7' }}
-          >
+          <span className="meta-chip status-chip confirmed">
             <CheckCircle2 size={12} /> {t('confirmed')}
             {task.bonusAwarded ? ` ${t('bonusAwarded')}` : ''}
           </span>

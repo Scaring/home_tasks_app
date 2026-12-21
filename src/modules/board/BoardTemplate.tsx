@@ -17,6 +17,7 @@ import {
   Tag,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { useThemeScope } from '../../theme/ThemeProvider';
 import type { BoardController } from './useBoardController';
 import { BoardHeader } from './components/BoardHeader';
 import { ParentReviewQueues } from './components/ParentReviewQueues';
@@ -63,6 +64,11 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
   const activeChild =
     dashboard?.children.find((child) => child._id === activeChildId) ??
     dashboard?.children[0];
+  useThemeScope(
+    role === 'parent'
+      ? { theme: 'calm', surface: 'parent' }
+      : { theme: activeChild?.theme ?? 'calm', surface: 'child', ageMode: activeChild?.ageMode }
+  );
   const backlogTasks = (dashboard?.tasks || []).filter(
     (task) => task.status === 'backlog'
   );

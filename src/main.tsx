@@ -3,14 +3,17 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { AppRouter } from './app/AppRouter';
 import { I18nProvider } from './i18n';
+import { ThemeProvider } from './theme/ThemeProvider';
 import './styles.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <I18nProvider>
-      <BrowserRouter>
-        <AppRouter />
-      </BrowserRouter>
+      <ThemeProvider>
+        <BrowserRouter>
+          <AppRouter />
+        </BrowserRouter>
+      </ThemeProvider>
     </I18nProvider>
   </StrictMode>
 );

@@ -99,9 +99,9 @@ export function ApproveSuggestionModal({
 
         <div
           style={{
-            background: '#f5f3ff',
-            border: '1px solid #ddd6fe',
-            borderRadius: 10,
+            background: 'var(--color-primary-soft)',
+            border: '1px solid var(--color-primary-strong)',
+            borderRadius: 'var(--radius-sm)',
             padding: 12,
             marginBottom: 14,
           }}
