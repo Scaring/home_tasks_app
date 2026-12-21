@@ -15,9 +15,7 @@ interface IconProps {
 }
 
 function a11yProps(label?: string) {
-  return label
-    ? { role: 'img' as const, 'aria-label': label }
-    : { 'aria-hidden': true as const };
+  return label ? { alt: label } : { alt: '', 'aria-hidden': true as const };
 }
 
 function sizeStyle(size: number | string) {
@@ -31,7 +29,6 @@ export function Icon({ name, label, size = '1.15em', className }: IconProps) {
   return (
     <img
       src={src}
-      alt=""
       draggable={false}
       className={['noto-icon', className].filter(Boolean).join(' ')}
       style={sizeStyle(size)}
@@ -52,7 +49,10 @@ export function Emoji({ char, label, size = '1.15em', className }: EmojiProps) {
   const classes = ['noto-icon', className].filter(Boolean).join(' ');
   if (!src) {
     return (
-      <span className={classes} {...a11yProps(label)}>
+      <span
+        className={classes}
+        {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
+      >
         {char}
       </span>
     );
@@ -60,7 +60,6 @@ export function Emoji({ char, label, size = '1.15em', className }: EmojiProps) {
   return (
     <img
       src={src}
-      alt=""
       draggable={false}
       className={classes}
       style={sizeStyle(size)}

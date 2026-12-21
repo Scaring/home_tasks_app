@@ -5,9 +5,9 @@
  */
 
 import { Link } from 'react-router-dom';
-import { Settings, Shield } from 'lucide-react';
 import type { DashboardData, FamilySummary, MemberRole } from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
+import { Emoji, Icon } from '../../../icons/Icon';
 
 interface BoardHeaderProps {
   familyId: string;
@@ -36,7 +36,9 @@ export function BoardHeader({
     <header className="topbar">
       {/*Family has access to the board by family_id, board content is scoped accordingly.*/}
       <div className="brand">
-        <div className="brand-logo">🏆</div>
+        <div className="brand-logo">
+          <Icon name="brand.logo" size={26} />
+        </div>
         <div>
           <h1>QuestBoard</h1>
           <div className="brand-sub">{t('appSubtitle')}</div>
@@ -56,7 +58,7 @@ export function BoardHeader({
                 className={`child-chip ${activeChildId === child._id ? 'active' : ''}`}
                 onClick={() => onSelectChild(child._id)}
               >
-                {child.avatar} {child.name}
+                <Emoji char={child.avatar} /> {child.name}
               </button>
             ))}
           </div>
@@ -70,7 +72,7 @@ export function BoardHeader({
               className={`role-btn ${role === 'child' && activeChildId === child._id ? 'active' : ''}`}
               to={`/${familyId}/child-board/${child._id}`}
             >
-              {child.avatar} {child.name}
+              <Emoji char={child.avatar} /> {child.name}
             </Link>
           ))}
           {dashboard?.family.parents.map((parent) => (
@@ -80,7 +82,7 @@ export function BoardHeader({
               to={`/${familyId}/parent-board/${parent._id}`}
               title={parent.name}
             >
-              <Shield size={14} /> {parent.name}
+              <Icon name="nav.parent" /> {parent.name}
             </Link>
           ))}
         </div>
@@ -91,7 +93,7 @@ export function BoardHeader({
           aria-label={t('settings')}
           title={t('settings')}
         >
-          <Settings size={19} />
+          <Icon name="nav.settings" size={22} />
         </button>
       </div>
     </header>

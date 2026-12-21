@@ -7,7 +7,6 @@
 import { useState, type FormEvent } from 'react';
 import { useI18n, type Language } from '../../../i18n';
 import {
-  AGE_MODES,
   DEFAULT_AGE_MODE,
   type AgeMode,
   type ChildProfile,
@@ -17,9 +16,9 @@ import {
 } from '../../../../shared/types';
 import { Emoji, Icon } from '../../../icons/Icon';
 import { emojiFor } from '../../../icons/iconMap';
-import { AGE_MODE_LABEL_KEYS } from '../../../theme/labels';
 import { ChildLookSettings } from '../../settings/ChildLookSettings';
 import { ParentChildSettings, ParentPinGate } from '../../settings/ParentChildSettings';
+import { AgeModeSelect } from './AgeModeSelect';
 import { AvatarPicker } from './AvatarPicker';
 
 type NewChild = { name: string; avatar: string; ageMode: AgeMode };
@@ -48,32 +47,6 @@ interface FamilyModalProps {
     childId: string,
     patch: { theme?: ChildTheme; ageMode?: AgeMode; themeLocked?: boolean }
   ) => Promise<void>;
-}
-
-function AgeModeSelect({
-  id,
-  value,
-  onChange,
-}: {
-  id?: string;
-  value: AgeMode;
-  onChange: (ageMode: AgeMode) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <select
-      id={id}
-      aria-label={t('ageMode')}
-      value={value}
-      onChange={(event) => onChange(event.target.value as AgeMode)}
-    >
-      {AGE_MODES.map((ageMode) => (
-        <option key={ageMode} value={ageMode}>
-          {t(AGE_MODE_LABEL_KEYS[ageMode])}
-        </option>
-      ))}
-    </select>
-  );
 }
 
 export function FamilyModal({

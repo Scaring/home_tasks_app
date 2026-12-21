@@ -1521,6 +1521,10 @@ textarea {
   gap: 6px;
 }
 
+.child-edit-row > .avatar-picker {
+  grid-column: 1 / -1;
+}
+
 .avatar-option {
   display: inline-grid;
   place-items: center;

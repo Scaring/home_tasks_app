@@ -4,13 +4,13 @@
  */
 
 import { useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
 import type {
   Category,
   ChildProfile,
   TaskRecurrence,
 } from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
+import { Icon } from '../../../icons/Icon';
 
 interface CreateTaskModalProps {
   categories: Category[];
@@ -89,8 +89,12 @@ export function CreateTaskModal({
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2>{t('createQuestTitle')}</h2>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>
-            <X size={16} />
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={onClose}
+            aria-label={t('close')}
+          >
+            <Icon name="action.close" />
           </button>
         </div>
         <form className="form-grid" onSubmit={handleSubmit}>

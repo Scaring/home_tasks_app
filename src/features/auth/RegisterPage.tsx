@@ -1,30 +1,49 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../api';
+import { DEFAULT_AGE_MODE, type AgeMode } from '../../../shared/types';
+import { Icon } from '../../icons/Icon';
+import { emojiFor } from '../../icons/iconMap';
+import { AgeModeSelect } from '../../modules/families/components/AgeModeSelect';
+import { AvatarPicker } from '../../modules/families/components/AvatarPicker';
+
+type NewChild = { name: string; avatar: string; ageMode: AgeMode };
+
+function newChild(avatar: string): NewChild {
+  return { name: '', avatar, ageMode: DEFAULT_AGE_MODE };
+}
 
 export function RegisterPage() {
   const navigate = useNavigate();
   const [familyName, setFamilyName] = useState('');
   const [parentName, setParentName] = useState('');
   const [secondParentName, setSecondParentName] = useState('');
-  const [children, setChildren] = useState([{ name: '', avatar: '🦊' }]);
+  const [children, setChildren] = useState<NewChild[]>([newChild(emojiFor('avatar.fox'))]);
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const updateChild = (index: number, patch: Partial<NewChild>) =>
+    setChildren((current) =>
+      current.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item))
+    );
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError('');
     setSubmitting(true);
     try {
-      const parents = [{ name: parentName.trim(), avatar: '🦸‍♀️' }];
-      if (secondParentName.trim()) parents.push({ name: secondParentName.trim(), avatar: '🦸‍♂️' });
+      const parents = [{ name: parentName.trim(), avatar: emojiFor('avatar.parent-1') }];
+      if (secondParentName.trim()) {
+        parents.push({ name: secondParentName.trim(), avatar: emojiFor('avatar.parent-2') });
+      }
       const family = await api.createFamily({
         name: familyName.trim(),
         parents,
         children: children.map((child) => ({
           name: child.name.trim(),
           avatar: child.avatar,
+          ageMode: child.ageMode,
         })),
         parentPin: pin.trim() || undefined,
       });
@@ -42,7 +61,7 @@ export function RegisterPage() {
     <main className="auth-shell">
       <section className="auth-panel">
         <Link className="auth-brand" to="/login" aria-label="QuestBoard home">
-          <span className="brand-logo">🏆</span>
+          <span className="brand-logo"><Icon name="brand.logo" size={26} /></span>
           <span><strong>QuestBoard</strong><small>Family task adventures</small></span>
         </Link>
         <div className="auth-heading">
@@ -75,35 +94,14 @@ export function RegisterPage() {
                   <input
                     aria-label={`Child ${index + 1} name`}
                     value={child.name}
-                    onChange={(event) =>
-                      setChildren((current) =>
-                        current.map((item, itemIndex) =>
-                          itemIndex === index
-                            ? { ...item, name: event.target.value }
-                            : item
-                        )
-                      )
-                    }
+                    onChange={(event) => updateChild(index, { name: event.target.value })}
                     placeholder={`Child ${index + 1} name`}
                     required
                   />
-                  <select
-                    aria-label={`Child ${index + 1} avatar`}
-                    value={child.avatar}
-                    onChange={(event) =>
-                      setChildren((current) =>
-                        current.map((item, itemIndex) =>
-                          itemIndex === index
-                            ? { ...item, avatar: event.target.value }
-                            : item
-                        )
-                      )
-                    }
-                  >
-                    {['🦊', '🦄', '🐼', '🦁', '🚀', '🦖'].map((avatar) => (
-                      <option key={avatar} value={avatar}>{avatar}</option>
-                    ))}
-                  </select>
+                  <AgeModeSelect
+                    value={child.ageMode}
+                    onChange={(ageMode) => updateChild(index, { ageMode })}
+                  />
                   {children.length > 1 && (
                     <button
                       type="button"
@@ -117,6 +115,11 @@ export function RegisterPage() {
                       Remove
                     </button>
                   )}
+                  <AvatarPicker
+                    label={`Child ${index + 1} avatar`}
+                    value={child.avatar}
+                    onChange={(avatar) => updateChild(index, { avatar })}
+                  />
                 </div>
               ))}
             </div>
@@ -127,7 +130,7 @@ export function RegisterPage() {
               onClick={() =>
                 setChildren((current) => [
                   ...current,
-                  { name: '', avatar: '🦄' },
+                  newChild(emojiFor('avatar.unicorn')),
                 ])
               }
             >

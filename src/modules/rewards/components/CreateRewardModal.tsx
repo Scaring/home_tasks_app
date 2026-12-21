@@ -3,8 +3,9 @@
  */
 
 import { useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
 import { useI18n } from '../../../i18n';
+import { Icon } from '../../../icons/Icon';
+import { emojiFor } from '../../../icons/iconMap';
 import type {
   ChildProfile,
   Reward,
@@ -35,7 +36,7 @@ export function CreateRewardModal({
   const [title, setTitle] = useState(suggestion?.title ?? '');
   const [description, setDescription] = useState(suggestion?.description ?? '');
   const [costPoints, setCostPoints] = useState(50);
-  const [icon, setIcon] = useState(suggestion?.icon ?? '🎁');
+  const [icon, setIcon] = useState(suggestion?.icon ?? emojiFor('default.reward'));
   const [type, setType] = useState<RewardType>('common');
   const [targetChildId, setTargetChildId] = useState(
     suggestion?.suggestedByChildId ?? children[0]?._id ?? ''
@@ -94,8 +95,12 @@ export function CreateRewardModal({
               ? t('approveRewardSuggestionTitle')
               : t('createRewardTitle')}
           </h2>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>
-            <X size={16} />
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={onClose}
+            aria-label={t('close')}
+          >
+            <Icon name="action.close" />
           </button>
         </div>
         <form className="form-grid" onSubmit={handleSubmit}>

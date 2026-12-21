@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { Gift, X } from 'lucide-react';
 import { useI18n } from '../../../i18n';
+import { Icon } from '../../../icons/Icon';
+import { emojiFor } from '../../../icons/iconMap';
 
 interface SuggestRewardModalProps {
   onClose: () => void;
@@ -18,7 +19,7 @@ export function SuggestRewardModal({
   const { t } = useI18n();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [icon, setIcon] = useState('🎁');
+  const [icon, setIcon] = useState(emojiFor('default.reward'));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -41,10 +42,14 @@ export function SuggestRewardModal({
       <div className="modal-card" onClick={(event) => event.stopPropagation()}>
         <div className="modal-header">
           <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Gift size={18} color="#d97706" /> {t('suggestRewardTitle')}
+            <Icon name="action.gift" size={20} /> {t('suggestRewardTitle')}
           </h2>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>
-            <X size={16} />
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={onClose}
+            aria-label={t('close')}
+          >
+            <Icon name="action.close" />
           </button>
         </div>
         <form className="form-grid" onSubmit={handleSubmit}>
