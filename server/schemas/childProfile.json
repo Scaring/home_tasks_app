@@ -10,6 +10,9 @@
       "totalPointsEarned",
       "level",
       "experiencePoints",
+      "theme",
+      "themeLocked",
+      "ageMode",
       "createdAt"
     ],
     "additionalProperties": false,
@@ -23,6 +26,9 @@
       "totalPointsEarned": { "bsonType": "int", "minimum": 0 },
       "level": { "bsonType": "int", "minimum": 1, "maximum": 4 },
       "experiencePoints": { "bsonType": "int", "minimum": 0 },
+      "theme": { "enum": ["playful", "calm", "warm"] },
+      "themeLocked": { "bsonType": "bool" },
+      "ageMode": { "enum": ["little", "junior", "explorer"] },
       "createdAt": { "bsonType": ["string", "date"] }
     }
   }

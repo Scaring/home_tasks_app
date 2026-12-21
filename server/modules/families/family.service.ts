@@ -11,13 +11,17 @@ import {
   store,
 } from '../../shared/database/store.ts';
 import { HttpError } from '../../shared/errors.ts';
-import type {
-  ChildProfile,
-  DashboardData,
-  Family,
-  FamilyMember,
-  FamilySummary,
-  HistoryEntry,
+import {
+  DEFAULT_AGE_MODE,
+  defaultThemeForAgeMode,
+  isAgeMode,
+  type AgeMode,
+  type ChildProfile,
+  type DashboardData,
+  type Family,
+  type FamilyMember,
+  type FamilySummary,
+  type HistoryEntry,
 } from '../../../shared/types.ts';
 
 /** Maps cumulative XP to the child's game level (1 through 4). */
@@ -57,6 +61,17 @@ function assertChildNameAvailable(family: Family, name: string, excludedId?: str
   if (duplicate) throw new HttpError(400, 'Child names must be unique within a family.');
 }
 
+function resolveNewChildAgeMode(ageMode: unknown): AgeMode {
+  if (ageMode === undefined || ageMode === null || ageMode === '') return DEFAULT_AGE_MODE;
+  if (!isAgeMode(ageMode)) throw new HttpError(400, 'Invalid age mode.');
+  return ageMode;
+}
+
+/** Appearance defaults for a newly created child (spec 2.3). */
+function newChildAppearance(ageMode: AgeMode): Pick<ChildProfile, 'ageMode' | 'theme' | 'themeLocked'> {
+  return { ageMode, theme: defaultThemeForAgeMode(ageMode), themeLocked: false };
+}
+
 export const familyService = {
   /** Lists all registered families with sensitive fields stripped. */
   listFamilies(): FamilySummary[] {
@@ -67,7 +82,7 @@ export const familyService = {
   async createFamily(input: {
     name?: string;
     parents?: Array<{ name: string; avatar?: string }>;
-    children?: Array<{ name: string; avatar?: string }>;
+    children?: Array<{ name: string; avatar?: string; ageMode?: AgeMode }>;
     child?: unknown;
     parentPin?: string;
   }): Promise<FamilySummary> {
@@ -95,6 +110,7 @@ export const familyService = {
     if (new Set(normalizedNames).size !== normalizedNames.length) {
       throw new HttpError(400, 'Child names must be unique within a family.');
     }
+    const childAgeModes = input.children.map((child) => resolveNewChildAgeMode(child.ageMode));
 
     const familyId = generateId();
     const parentMembers: FamilyMember[] = input.parents.map((p, idx) => ({
@@ -114,6 +130,7 @@ export const familyService = {
       totalPointsEarned: 0,
       level: 1,
       experiencePoints: 0,
+      ...newChildAppearance(childAgeModes[index]),
       createdAt,
     }));
 
@@ -285,7 +302,7 @@ export const familyService = {
 
   async addChild(
     familyId: string,
-    input: { name?: string; avatar?: string }
+    input: { name?: string; avatar?: string; ageMode?: AgeMode }
   ): Promise<ChildProfile> {
     const family = getFamily(familyId);
     if (family.children.length >= 6) {
@@ -294,6 +311,7 @@ export const familyService = {
     const name = input.name?.trim();
     if (!name) throw new HttpError(400, 'Child name is required.');
     assertChildNameAvailable(family, name);
+    const ageMode = resolveNewChildAgeMode(input.ageMode);
     const child: ChildProfile = {
       _id: generateId(),
       name,
@@ -303,6 +321,7 @@ export const familyService = {
       totalPointsEarned: 0,
       level: 1,
       experiencePoints: 0,
+      ...newChildAppearance(ageMode),
       createdAt: new Date().toISOString(),
     };
     family.children.push(child);
