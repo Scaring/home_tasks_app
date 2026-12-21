@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuestBoard: 3 redesign proposals</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f4f4f6; color: #222; }
+  header { padding: 24px 32px; }
+  h1 { margin: 0 0 6px; font-size: 26px; }
+  header p { margin: 0; color: #555; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; padding: 0 32px 40px; }
+  .card { background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+  .head { padding: 18px 20px; }
+  .head h2 { margin: 0 0 4px; font-size: 20px; }
+  .head small { color: #666; }
+  .swatches { display: flex; }
+  .swatches div { flex: 1; height: 44px; font-size: 11px; display: flex; align-items: flex-end; padding: 4px 6px; box-sizing: border-box; }
+  .body { padding: 18px 20px; }
+  .icons { display: flex; gap: 10px; font-size: 26px; margin: 10px 0 16px; }
+  .task { border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; display: flex; align-items: center; gap: 12px; font-weight: 600; }
+  .btn { display: inline-block; border: 0; border-radius: 14px; padding: 14px 18px; font-size: 18px; font-weight: 700; margin-top: 6px; }
+  .pts { margin-left: auto; font-size: 15px; }
+  ul { margin: 10px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+  .tag { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>QuestBoard: 3 redesign proposals</h1>
+  <p>Visual direction for both Child and Parent modes. Same app, age mode set per child. Emoji below are stand-ins; the final icon sets are listed in the doc.</p>
+</header>
+
+<div class="grid">
+
+  <!-- A: Playful Adventure -->
+  <section class="card">
+    <div class="head">
+      <h2>A. Playful Adventure</h2>
+      <small>Bright, game-like, strongest for ages 4–8</small>
+    </div>
+    <div class="swatches">
+      <div style="background:#6C4DF6;color:#fff">Primary #6C4DF6</div>
+      <div style="background:#FFB020">Gold #FFB020</div>
+      <div style="background:#2EC4B6">Teal #2EC4B6</div>
+      <div style="background:#FF6B6B;color:#fff">Coral #FF6B6B</div>
+      <div style="background:#FFF8EC">Paper #FFF8EC</div>
+    </div>
+    <div class="body">
+      <div class="icons"><span>🗺️</span><span>⭐</span><span>🎁</span><span>🏆</span><span>🦊</span><span>✅</span></div>
+      <div class="task" style="background:#EEE9FF;color:#3B2A8C">🧹 Tidy my room <span class="pts">+15 ⭐</span></div>
+      <div class="task" style="background:#E6FBF8;color:#0F5E57">🐶 Walk the dog <span class="pts">+10 ⭐</span></div>
+      <button class="btn" style="background:#6C4DF6;color:#fff">I did it!</button>
+      <ul>
+        <li>Rounded 20px cards, bold type 18–22px for child mode</li>
+        <li>Character avatars and map-style progress path</li>
+        <li>Confetti and sound on completion</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- B: Calm Workspace -->
+  <section class="card">
+    <div class="head">
+      <h2>B. Calm Workspace</h2>
+      <small>Clean, neutral, strongest for ages 9–12 and parents</small>
+    </div>
+    <div class="swatches">
+      <div style="background:#1F3A5F;color:#fff">Ink #1F3A5F</div>
+      <div style="background:#3D8BFD;color:#fff">Blue #3D8BFD</div>
+      <div style="background:#22A06B;color:#fff">Green #22A06B</div>
+      <div style="background:#E5A100">Amber #E5A100</div>
+      <div style="background:#F7F9FC">Mist #F7F9FC</div>
+    </div>
+    <div class="body">
+      <div class="icons"><span>📋</span><span>📈</span><span>🧾</span><span>🔔</span><span>⚙️</span><span>🛒</span></div>
+      <div class="task" style="background:#F1F6FF;color:#1F3A5F;border:1px solid #D7E6FF">📚 Homework <span class="pts">+20 pts</span></div>
+      <div class="task" style="background:#F2FBF6;color:#135B3B;border:1px solid #CDEFDC">🍽️ Dishes <span class="pts">+10 pts</span></div>
+      <button class="btn" style="background:#3D8BFD;color:#fff">Review</button>
+      <ul>
+        <li>Table-like rows, status as text + icon, not colour alone</li>
+        <li>Parent dashboard: "Needs you" first, then board</li>
+        <li>Minimal motion, reduced-motion default</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- C: Warm Storybook -->
+  <section class="card">
+    <div class="head">
+      <h2>C. Warm Storybook</h2>
+      <small>Soft, illustrated, strongest for ages 6–9 and family feel</small>
+    </div>
+    <div class="swatches">
+      <div style="background:#2F4858;color:#fff">Slate #2F4858</div>
+      <div style="background:#F26B5B;color:#fff">Tomato #F26B5B</div>
+      <div style="background:#F6C85F">Sun #F6C85F</div>
+      <div style="background:#8BC6A0">Sage #8BC6A0</div>
+      <div style="background:#FDF6EC">Cream #FDF6EC</div>
+    </div>
+    <div class="body">
+      <div class="icons"><span>🌱</span><span>🧺</span><span>🌙</span><span>🎈</span><span>🏡</span><span>🌟</span></div>
+      <div class="task" style="background:#FFF1EC;color:#7A3426">🛏️ Make my bed <span class="pts">+5 🌟</span></div>
+      <div class="task" style="background:#EFF7F1;color:#2E5C3E">🌿 Water the plants <span class="pts">+8 🌟</span></div>
+      <button class="btn" style="background:#F26B5B;color:#fff">Done</button>
+      <ul>
+        <li>Rounded serif or soft sans, warm paper background</li>
+        <li>Hand-drawn style icons, one illustration style across screens</li>
+        <li>Family-room feel: shared progress view for all children</li>
+      </ul>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>
