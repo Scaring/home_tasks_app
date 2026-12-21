@@ -9,7 +9,11 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, type FamilySummary } from "../../api";
 import { useI18n } from "../../i18n";
+import type { ChildProfileUpdate, ParentAuth } from "../families/family.api";
 import type {
+  AgeMode,
+  ChildProfile,
+  ChildTheme,
   DashboardData,
   MemberRole,
   Reward,
@@ -31,6 +35,11 @@ export function useBoardController() {
   const [unlockedParentFamilies, setUnlockedParentFamilies] = useState<
     Record<string, boolean>
   >({});
+  // PIN verified in this session, kept in memory only and sent with parent-side child updates.
+  const [verifiedParentPin, setVerifiedParentPin] = useState<{
+    familyId: string;
+    pin: string;
+  } | null>(null);
 
   // Derived route & access state
   const role: MemberRole = parentId ? "parent" : "child";
@@ -142,6 +151,34 @@ export function useBoardController() {
     setActiveChildIdState(nextChildId);
   };
 
+  const parentAuth: ParentAuth | null = !dashboard
+    ? null
+    : !dashboard.family.hasParentPin
+      ? { pin: "" }
+      : verifiedParentPin?.familyId === dashboard.family._id
+        ? { pin: verifiedParentPin.pin }
+        : null;
+
+  /** Applies a child profile change to the dashboard copy without a reload. */
+  const patchChildLocally = (
+    childIdToPatch: string,
+    patch: Partial<ChildProfile>,
+  ) => {
+    const apply = (children: ChildProfile[]) =>
+      children.map((child) =>
+        child._id === childIdToPatch ? { ...child, ...patch } : child,
+      );
+    setDashboard((current) =>
+      current
+        ? {
+            ...current,
+            children: apply(current.children),
+            family: { ...current.family, children: apply(current.family.children) },
+          }
+        : current,
+    );
+  };
+
   // --- Domain Action Handlers ---
 
   const handleClosePinModal = () => {
@@ -156,15 +193,60 @@ export function useBoardController() {
         ...prev,
         [dashboard.family._id]: true,
       }));
+      setVerifiedParentPin({ familyId: dashboard.family._id, pin });
       notify(t("toastParentUnlocked"));
     }
     return valid;
   };
 
+  /** PIN gate inside parent settings (e.g. after signing in from the login page). */
+  const handleUnlockParentSettings = async (pin: string) => {
+    if (!dashboard) return false;
+    const { valid } = await api.verifyPin(dashboard.family._id, pin);
+    if (valid) setVerifiedParentPin({ familyId: dashboard.family._id, pin });
+    return valid;
+  };
+
+  /** Child changes their own theme: applied immediately, reverted if the server refuses. */
+  const handleChangeOwnTheme = async (theme: ChildTheme) => {
+    if (!dashboard || !activeChildId) return;
+    const child = dashboard.children.find((item) => item._id === activeChildId);
+    if (!child) return;
+    const previousTheme = child.theme;
+    patchChildLocally(activeChildId, { theme });
+    try {
+      const updated = await api.updateChild(dashboard.family._id, activeChildId, {
+        theme,
+      });
+      patchChildLocally(activeChildId, updated);
+    } catch (err) {
+      patchChildLocally(activeChildId, { theme: previousTheme });
+      // Pick up a lock the parent may have set meanwhile.
+      loadDashboard(dashboard.family._id).catch(() => undefined);
+      throw err;
+    }
+  };
+
+  /** Parent changes a child's theme, age mode or theme lock (PIN required). */
+  const handleUpdateChildSettings = async (
+    childIdToUpdate: string,
+    patch: Pick<ChildProfileUpdate, "theme" | "ageMode" | "themeLocked">,
+  ) => {
+    if (!dashboard) return;
+    if (!parentAuth) throw new Error(t("parentPinRequired"));
+    const updated = await api.updateChild(
+      dashboard.family._id,
+      childIdToUpdate,
+      patch,
+      parentAuth,
+    );
+    patchChildLocally(childIdToUpdate, updated);
+  };
+
   const handleCreateFamily = async (payload: {
     name: string;
     parents: Array<{ name: string; avatar: string }>;
-    children: Array<{ name: string; avatar: string }>;
+    children: Array<{ name: string; avatar: string; ageMode?: AgeMode }>;
     parentPin?: string;
   }) => {
     const created = await api.createFamily(payload);
@@ -400,7 +482,11 @@ export function useBoardController() {
     notify(t("toastRewardRemoved"));
   };
 
-  const handleAddChild = async (payload: { name: string; avatar?: string }) => {
+  const handleAddChild = async (payload: {
+    name: string;
+    avatar?: string;
+    ageMode?: AgeMode;
+  }) => {
     if (!dashboard) return;
     await api.addChild(dashboard.family._id, payload);
     await loadDashboard(dashboard.family._id);
@@ -411,7 +497,13 @@ export function useBoardController() {
     payload: { name: string },
   ) => {
     if (!dashboard) return;
-    await api.updateChild(dashboard.family._id, childIdToUpdate, payload);
+    if (!parentAuth) throw new Error(t("parentPinRequired"));
+    await api.updateChild(
+      dashboard.family._id,
+      childIdToUpdate,
+      payload,
+      parentAuth,
+    );
     await loadDashboard(dashboard.family._id);
   };
 
@@ -431,6 +523,7 @@ export function useBoardController() {
     families,
     dashboard,
     requiresParentPin,
+    hasParentAuth: parentAuth !== null,
     toast,
     modals: {
       showFamilyModal,
@@ -476,6 +569,9 @@ export function useBoardController() {
       handleAddChild,
       handleUpdateChild,
       handleRemoveChild,
+      handleUnlockParentSettings,
+      handleChangeOwnTheme,
+      handleUpdateChildSettings,
     },
   };
 }

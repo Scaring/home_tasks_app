@@ -4,8 +4,9 @@
  */
 
 import { useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
 import { useI18n } from '../../../i18n';
+import { Icon } from '../../../icons/Icon';
+import { emojiFor } from '../../../icons/iconMap';
 
 interface CreateCategoryModalProps {
   onClose: () => void;
@@ -22,7 +23,7 @@ export function CreateCategoryModal({
 }: CreateCategoryModalProps) {
   const { t } = useI18n();
   const [name, setName] = useState('');
-  const [icon, setIcon] = useState('🎨');
+  const [icon, setIcon] = useState(emojiFor('default.category'));
   const [color, setColor] = useState('#ec4899');
   const [saving, setSaving] = useState(false);
 
@@ -46,8 +47,12 @@ export function CreateCategoryModal({
       >
         <div className="modal-header">
           <h2>{t('newCategoryTitle')}</h2>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>
-            <X size={16} />
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={onClose}
+            aria-label={t('close')}
+          >
+            <Icon name="action.close" />
           </button>
         </div>
         <form className="form-grid" onSubmit={handleSubmit}>

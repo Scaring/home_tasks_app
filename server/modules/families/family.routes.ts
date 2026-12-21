@@ -39,8 +39,17 @@ familyRouter.post('/families/:familyId/children', async (req, res) => {
   res.status(201).json(await familyService.addChild(req.params.familyId, req.body));
 });
 
+// Update a child profile. Parent-side changes send `X-Actor: parent` plus `X-Parent-Pin`;
+// anything else is treated as the child, who may only change an unlocked theme.
 familyRouter.patch('/families/:familyId/children/:childId', async (req, res) => {
-  res.json(await familyService.updateChild(req.params.familyId, req.params.childId, req.body));
+  const actor = familyService.resolveActor(
+    req.params.familyId,
+    req.get('x-actor'),
+    req.get('x-parent-pin')
+  );
+  res.json(
+    await familyService.updateChild(req.params.familyId, req.params.childId, req.body ?? {}, actor)
+  );
 });
 
 familyRouter.delete('/families/:familyId/children/:childId', async (req, res) => {

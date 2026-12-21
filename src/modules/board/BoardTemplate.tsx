@@ -5,18 +5,9 @@
  */
 
 import { Link } from 'react-router-dom';
-import {
-  Award,
-  CheckCircle2,
-  ClipboardList,
-  History,
-  LayoutGrid,
-  Lightbulb,
-  Plus,
-  Sparkles,
-  Tag,
-} from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { Emoji, Icon } from '../../icons/Icon';
+import { useThemeScope } from '../../theme/ThemeProvider';
 import type { BoardController } from './useBoardController';
 import { BoardHeader } from './components/BoardHeader';
 import { ParentReviewQueues } from './components/ParentReviewQueues';
@@ -63,6 +54,11 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
   const activeChild =
     dashboard?.children.find((child) => child._id === activeChildId) ??
     dashboard?.children[0];
+  useThemeScope(
+    role === 'parent'
+      ? { theme: 'calm', surface: 'parent' }
+      : { theme: activeChild?.theme ?? 'calm', surface: 'child', ageMode: activeChild?.ageMode }
+  );
   const backlogTasks = (dashboard?.tasks || []).filter(
     (task) => task.status === 'backlog'
   );
@@ -132,7 +128,7 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
                     : `/${familyId}/child-board/${activeChild._id}`
                 }
               >
-                <LayoutGrid size={15} /> {t('questBoard')}
+                <Icon name="nav.board" /> {t('questBoard')}
               </Link>
               <Link
                 className={`tab-btn ${activeTab === 'history' ? 'active' : ''}`}
@@ -142,7 +138,7 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
                     : `/${familyId}/child-board/${activeChild._id}/history`
                 }
               >
-                <History size={15} /> {t('completedHistory')} (
+                <Icon name="nav.history" /> {t('completedHistory')} (
                 {dashboard.history.length})
               </Link>
             </div>
@@ -155,13 +151,13 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
                       className="btn btn-primary"
                       onClick={() => modals.setShowSuggestTask(true)}
                     >
-                      <Lightbulb size={15} /> {t('suggestExtraTask')}
+                      <Icon name="action.suggest" /> {t('suggestExtraTask')}
                     </button>
                     <button
                       className="btn btn-warning"
                       onClick={() => modals.setShowSuggestReward(true)}
                     >
-                      <Plus size={15} /> {t('suggestReward')}
+                      <Icon name="action.gift" /> {t('suggestReward')}
                     </button>
                     <button
                       className="btn btn-warning"
@@ -177,25 +173,25 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
                       className="btn btn-primary"
                       onClick={() => modals.setShowCreateTask(true)}
                     >
-                      <Plus size={15} /> {t('newTask')}
+                      <Icon name="action.add" /> {t('newTask')}
                     </button>
                     <button
                       className="btn btn-ghost"
                       onClick={() => modals.setShowCreateCategory(true)}
                     >
-                      <Tag size={15} /> {t('newCategory')}
+                      <Icon name="action.category" /> {t('newCategory')}
                     </button>
                     <button
                       className="btn btn-warning"
                       onClick={() => modals.setShowCreateReward(true)}
                     >
-                      <Plus size={15} /> {t('newReward')}
+                      <Icon name="action.gift" /> {t('newReward')}
                     </button>
                     <button
                       className="btn btn-success"
                       onClick={() => modals.setShowAddPoints(true)}
                     >
-                      <Award size={15} /> {t('addPoints')}
+                      <Icon name="action.award" /> {t('addPoints')}
                     </button>
                   </>
                 )}
@@ -226,7 +222,7 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
           {role === 'child' && dashboard.suggestions.length > 0 && (
             <div className="review-card suggestions">
               <h3>
-                <Lightbulb size={16} color="#7c3aed" />{' '}
+                <Icon name="action.suggest" size={18} />{' '}
                 {t('yourSuggestionsWaiting')} ({dashboard.suggestions.length})
               </h3>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -236,7 +232,7 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
                     className="meta-chip"
                     style={{ fontSize: '0.82rem', padding: '4px 10px' }}
                   >
-                    💡 {suggestion.title}
+                    <Icon name="action.suggest" /> {suggestion.title}
                   </span>
                 ))}
               </div>
@@ -245,7 +241,7 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
           {role === 'child' && dashboard.rewardSuggestions.length > 0 && (
             <div className="review-card suggestions">
               <h3>
-                <Lightbulb size={16} color="#d97706" />{' '}
+                <Icon name="action.gift" size={18} />{' '}
                 {t('yourRewardSuggestionsWaiting')} (
                 {dashboard.rewardSuggestions.length})
               </h3>
@@ -256,7 +252,7 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
                     className="meta-chip"
                     style={{ fontSize: '0.82rem', padding: '4px 10px' }}
                   >
-                    {suggestion.icon} {suggestion.title}
+                    <Emoji char={suggestion.icon} /> {suggestion.title}
                   </span>
                 ))}
               </div>
@@ -270,7 +266,7 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
               <div className="board-column">
                 <div className="col-header">
                   <h3 className="col-title">
-                    <ClipboardList size={18} color="#4f46e5" /> {t('backlog')}
+                    <Icon name="nav.backlog" size={20} /> {t('backlog')}
                   </h3>
                   <span className="col-count">{backlogTasks.length}</span>
                 </div>
@@ -298,7 +294,7 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
               <div className="board-column">
                 <div className="col-header">
                   <h3 className="col-title">
-                    <Sparkles size={18} color="#0ea5e9" /> {t('inProgress')}
+                    <Icon name="status.in-progress" size={20} /> {t('inProgress')}
                   </h3>
                   <span className="col-count">{inProgressTasks.length}</span>
                 </div>
@@ -326,7 +322,7 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
               <div className="board-column">
                 <div className="col-header">
                   <h3 className="col-title">
-                    <CheckCircle2 size={18} color="#10b981" /> {t('done')}
+                    <Icon name="action.done" size={20} /> {t('done')}
                   </h3>
                   <span className="col-count">{doneTasks.length}</span>
                 </div>
@@ -383,11 +379,16 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
         <FamilyModal
           family={dashboard.family}
           role={role}
+          activeChild={activeChild}
+          hasParentAuth={controller.hasParentAuth}
           onClose={() => modals.setShowFamilyModal(false)}
           onCreate={actions.handleCreateFamily}
           onAddChild={actions.handleAddChild}
           onUpdateChild={actions.handleUpdateChild}
           onRemoveChild={actions.handleRemoveChild}
+          onUnlockParent={actions.handleUnlockParentSettings}
+          onChangeOwnTheme={actions.handleChangeOwnTheme}
+          onUpdateChildSettings={actions.handleUpdateChildSettings}
         />
       )}
 

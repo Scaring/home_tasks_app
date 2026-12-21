@@ -4,13 +4,13 @@
  * family parents list, and live counters for points, today's completions, and pending approvals.
  */
 
-import { CircleHelp, Trophy } from 'lucide-react';
 import type {
   ChildProfile,
   FamilySummary,
   MemberRole,
 } from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
+import { Emoji, Icon } from '../../../icons/Icon';
 
 interface StatsBannerProps {
   family: FamilySummary;
@@ -53,12 +53,14 @@ export function StatsBanner({
   return (
     <section className="stats-banner">
       <div className="player-info">
-        <div className="avatar-circle">{child.avatar}</div>
+        <div className="avatar-circle">
+          <Emoji char={child.avatar} size={30} />
+        </div>
         <div>
           <h2 className="player-name">
             {child.name}
             <span className="level-badge">
-              <Trophy size={12} /> {t('level')} {childLevel}
+              <Icon name="action.trophy" size={13} /> {t('level')} {childLevel}
             </span>
             <span className="xp-help-wrap">
               <span
@@ -90,7 +92,7 @@ export function StatsBanner({
                     aria-label={t('xpHelpLabel')}
                     aria-describedby="xp-level-help"
                   >
-                    <CircleHelp size={15} />
+                    <Icon name="action.help" size={15} />
                   </button>
                   <span
                     className="xp-help-tooltip"
@@ -108,9 +110,14 @@ export function StatsBanner({
               )}
             </span>
           </h2>
-          <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>
             {family.name} • {t('parentsLabel')}:{' '}
-            {family.parents.map((p) => `${p.avatar} ${p.name}`).join(', ')}
+            {family.parents.map((p, index) => (
+              <span key={p._id}>
+                {index > 0 && ', '}
+                <Emoji char={p.avatar} /> {p.name}
+              </span>
+            ))}
             {role === 'parent' && onManageChildren && (
               <>
                 {' • '}
@@ -130,15 +137,21 @@ export function StatsBanner({
       <div className="stats-pills">
         <div className="stat-pill gold">
           <div className="stat-pill-label">{t('availablePoints')}</div>
-          <div className="stat-pill-value">⭐ {child.childPoints}</div>
+          <div className="stat-pill-value">
+            <Icon name="meta.points" /> {child.childPoints}
+          </div>
         </div>
         <div className="stat-pill">
           <div className="stat-pill-label">{t('completedToday')}</div>
-          <div className="stat-pill-value">✅ {completedTodayCount}</div>
+          <div className="stat-pill-value">
+            <Icon name="action.done" /> {completedTodayCount}
+          </div>
         </div>
         <div className="stat-pill">
           <div className="stat-pill-label">{t('waitingApproval')}</div>
-          <div className="stat-pill-value">⏳ {waitingApprovalCount}</div>
+          <div className="stat-pill-value">
+            <Icon name="status.pending" /> {waitingApprovalCount}
+          </div>
         </div>
       </div>
     </section>

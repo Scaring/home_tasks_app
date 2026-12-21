@@ -4,10 +4,11 @@
  * and level-ups by calendar date (`todayDateKey` first, then previous days descending).
  */
 
-import { Calendar } from 'lucide-react';
 import { useState } from 'react';
 import type { ChildProfile, HistoryEntry } from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
+import { Emoji, Icon } from '../../../icons/Icon';
+import type { IconName } from '../../../icons/iconMap';
 
 interface HistoryPanelProps {
   history: HistoryEntry[];
@@ -15,6 +16,14 @@ interface HistoryPanelProps {
   children: ChildProfile[];
   parentView: boolean;
 }
+
+const HISTORY_ICONS: Record<HistoryEntry['type'], IconName> = {
+  task_completed: 'action.done',
+  reward_claimed: 'action.gift',
+  points_awarded: 'meta.points',
+  experience_purchased: 'status.in-progress',
+  level_up: 'action.trophy',
+};
 
 export function HistoryPanel({
   history,
@@ -57,7 +66,7 @@ export function HistoryPanel({
                 className={`child-chip ${filterChildId === child._id ? 'active' : ''}`}
                 onClick={() => setFilterChildId(child._id)}
               >
-                {child.avatar} {child.name}
+                <Emoji char={child.avatar} /> {child.name}
               </button>
             ))}
           </div>
@@ -85,7 +94,7 @@ export function HistoryPanel({
               className={`child-chip ${filterChildId === child._id ? 'active' : ''}`}
               onClick={() => setFilterChildId(child._id)}
             >
-              {child.avatar} {child.name}
+              <Emoji char={child.avatar} /> {child.name}
             </button>
           ))}
         </div>
@@ -103,34 +112,36 @@ export function HistoryPanel({
         return (
           <div key={dateKey} className="history-day">
             <h4 style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Calendar size={14} /> {label}
+              <Icon name="nav.calendar" size={16} /> {label}
             </h4>
             {grouped[dateKey].map((entry) => (
               <div key={entry._id} className="history-row">
                 <div>
                   {parentView && entry.childId && (
                     <div className="history-child-name">
-                      {children.find((child) => child._id === entry.childId)?.avatar}{' '}
+                      <Emoji
+                        char={children.find((child) => child._id === entry.childId)?.avatar ?? ''}
+                      />{' '}
                       {children.find((child) => child._id === entry.childId)?.name}
                     </div>
                   )}
                   <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
-                    {entry.type === 'task_completed'
-                      ? `✅ ${entry.title}`
-                      : entry.type === 'reward_claimed'
-                        ? `🎁 ${entry.title}`
-                        : entry.type === 'points_awarded'
-                          ? `⭐ ${t('pointsAddedByParent')}`
-                          : entry.type === 'experience_purchased'
-                            ? `✨ ${t('experiencePurchased')}`
-                            : `🏆 ${t('level')} ${entry.level}`}
+                    <Icon name={HISTORY_ICONS[entry.type] ?? 'action.done'} />{' '}
+                    {entry.type === 'task_completed' || entry.type === 'reward_claimed'
+                      ? entry.title
+                      : entry.type === 'points_awarded'
+                        ? t('pointsAddedByParent')
+                        : entry.type === 'experience_purchased'
+                          ? t('experiencePurchased')
+                          : `${t('level')} ${entry.level}`}
                   </div>
-                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                    {entry.categoryIcon && entry.categoryName
-                      ? `${entry.categoryIcon} ${translateCategoryName(
-                          entry.categoryName
-                        )} • `
-                      : ''}
+                  <div style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)' }}>
+                    {entry.categoryIcon && entry.categoryName && (
+                      <>
+                        <Emoji char={entry.categoryIcon} />{' '}
+                        {translateCategoryName(entry.categoryName)} •{' '}
+                      </>
+                    )}
                     {new Date(entry.timestamp).toLocaleTimeString(locale, {
                       hour: '2-digit',
                       minute: '2-digit',

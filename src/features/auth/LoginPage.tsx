@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, type FamilySummary } from '../../api';
+import { Icon } from '../../icons/Icon';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -61,7 +62,7 @@ export function LoginPage() {
     <main className="auth-shell">
       <section className="auth-panel">
         <Link className="auth-brand" to="/login" aria-label="QuestBoard home">
-          <span className="brand-logo">🏆</span>
+          <span className="brand-logo"><Icon name="brand.logo" size={26} /></span>
           <span><strong>QuestBoard</strong><small>Family task adventures</small></span>
         </Link>
         <div className="auth-heading">
@@ -95,11 +96,11 @@ export function LoginPage() {
               <select id="member" value={memberId} onChange={(event) => setMemberId(event.target.value)}>
                 {family?.children.map((child) => (
                   <option key={child._id} value={child._id}>
-                    {child.avatar} {child.name} (child)
+                    {child.name} (child)
                   </option>
                 ))}
                 {family?.parents.map((parent) => (
-                  <option key={parent._id} value={parent._id}>{parent.avatar} {parent.name} (parent)</option>
+                  <option key={parent._id} value={parent._id}>{parent.name} (parent)</option>
                 ))}
               </select>
             </div>

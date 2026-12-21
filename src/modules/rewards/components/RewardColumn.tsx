@@ -4,7 +4,6 @@
  * their current point balance, child claim buttons, and parent add/delete actions.
  */
 
-import { Gift, Plus, Trash2 } from 'lucide-react';
 import type {
   ChildProfile,
   MemberRole,
@@ -12,6 +11,7 @@ import type {
   RewardClaim,
 } from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
+import { Emoji, Icon } from '../../../icons/Icon';
 
 interface RewardColumnProps {
   rewards: Reward[];
@@ -48,13 +48,13 @@ export function RewardColumn({
     <div className="board-column rewards-col">
       <div className="col-header">
         <h3 className="col-title">
-          <Gift size={18} color="#d97706" /> {t('rewards')}
+          <Icon name="action.gift" size={20} /> {t('rewards')}
         </h3>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span className="col-count">{visibleRewards.length}</span>
           {role === 'parent' && (
             <button className="btn btn-warning btn-sm" onClick={onOpenCreate}>
-              <Plus size={14} /> {t('add')}
+              <Icon name="action.add" /> {t('add')}
             </button>
           )}
         </div>
@@ -105,11 +105,13 @@ export function RewardColumn({
             <div key={reward._id} className="reward-card">
               <div className="reward-header">
                 <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                  <span className="reward-icon">{reward.icon}</span>
+                  <span className="reward-icon">
+                    <Emoji char={reward.icon} />
+                  </span>
                   <div>
                     <h4 className="task-title">{reward.title}</h4>
                     <span className="points-badge">
-                      ⭐{' '}
+                      <Icon name="meta.points" />{' '}
                       {reward.type === 'group'
                         ? `${requiredPoints} ${t('pointsEach')}`
                         : `${reward.costPoints} ${t('pts')}`}
@@ -124,8 +126,9 @@ export function RewardColumn({
                     className="btn btn-danger btn-sm"
                     onClick={() => onDelete(reward._id)}
                     title={t('deleteReward')}
+                    aria-label={t('deleteReward')}
                   >
-                    <Trash2 size={13} />
+                    <Icon name="action.delete" />
                   </button>
                 )}
               </div>
@@ -141,8 +144,12 @@ export function RewardColumn({
                     .filter((child) =>
                       reward.targetChildIds.includes(child._id)
                     )
-                    .map((child) => `${child.avatar} ${child.name}`)
-                    .join(', ')}
+                    .map((child, index) => (
+                      <span key={child._id}>
+                        {index > 0 && ', '}
+                        <Emoji char={child.avatar} /> {child.name}
+                      </span>
+                    ))}
                 </div>
               )}
               {reward.type === 'group' && (
@@ -162,7 +169,7 @@ export function RewardColumn({
                     justifyContent: 'space-between',
                     fontSize: '0.74rem',
                     fontWeight: 700,
-                    color: 'var(--text-muted)',
+                    color: 'var(--color-text-muted)',
                     marginBottom: 4,
                   }}
                 >

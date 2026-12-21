@@ -8,7 +8,8 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MongoClient, type Db } from 'mongodb';
-import type { Task } from '../../../shared/types.ts';
+import { DEFAULT_AGE_MODE, defaultThemeForAgeMode, type Task } from '../../../shared/types.ts';
+import { migrateChildAppearance } from './migrations.ts';
 import {
   buildSeedData,
   generateId,
@@ -128,9 +129,15 @@ class MongoDatabaseStore {
         history: validHistory as unknown as DatabaseSchema['history'],
       };
       const migrated = this.migrateLegacyMultiChildData();
-      if (migrated > 0) {
+      const appearanceMigrated = migrateChildAppearance(this.db.families);
+      if (migrated > 0 || appearanceMigrated > 0) {
         await this.save();
+      }
+      if (migrated > 0) {
         console.log(`Migrated ${migrated} legacy documents for multi-child support.`);
+      }
+      if (appearanceMigrated > 0) {
+        console.log(`Backfilled theme/age mode on ${appearanceMigrated} child profiles.`);
       }
       return;
     }
@@ -153,9 +160,13 @@ class MongoDatabaseStore {
     }
 
     const migrated = this.migrateLegacyMultiChildData();
+    const appearanceMigrated = migrateChildAppearance(this.db.families);
     await this.save();
     if (migrated > 0) {
       console.log(`Migrated ${migrated} legacy documents for multi-child support.`);
+    }
+    if (appearanceMigrated > 0) {
+      console.log(`Backfilled theme/age mode on ${appearanceMigrated} child profiles.`);
     }
     console.log('Initialized MongoDB with ' + (seeded ? 'migrated JSON data.' : 'seed data.'));
   }
@@ -182,6 +193,9 @@ class MongoDatabaseStore {
         totalPointsEarned: legacy.totalPointsEarned ?? 0,
         level: Math.max(legacy.level ?? 1, migratedLevelForExperience(legacy.experiencePoints ?? 0)),
         experiencePoints: legacy.experiencePoints ?? 0,
+        theme: defaultThemeForAgeMode(DEFAULT_AGE_MODE),
+        themeLocked: false,
+        ageMode: DEFAULT_AGE_MODE,
         createdAt: family.createdAt,
       }];
       delete legacy.child;

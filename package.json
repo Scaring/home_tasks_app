@@ -8,13 +8,13 @@
     "dev:server": "tsx watch server/index.ts",
     "dev:client": "vite",
     "build": "vite build",
-    "start": "tsx server/index.ts"
+    "start": "tsx server/index.ts",
+    "check:contrast": "tsx scripts/check-contrast.ts"
   },
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^18.0.10",
     "express": "^5.1.0",
-    "lucide-react": "^0.511.0",
     "mongodb": "^7.10.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
