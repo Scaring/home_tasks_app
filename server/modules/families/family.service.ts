@@ -15,6 +15,7 @@ import {
   DEFAULT_AGE_MODE,
   defaultThemeForAgeMode,
   isAgeMode,
+  isChildTheme,
   type AgeMode,
   type ChildProfile,
   type DashboardData,
@@ -59,6 +60,17 @@ function assertChildNameAvailable(family: Family, name: string, excludedId?: str
     (child) => child._id !== excludedId && child.name.toLocaleLowerCase() === name.toLocaleLowerCase()
   );
   if (duplicate) throw new HttpError(400, 'Child names must be unique within a family.');
+}
+
+export type ChildUpdateActor = 'parent' | 'child';
+
+export interface ChildProfilePatch {
+  name?: string;
+  avatar?: string;
+  phone?: string;
+  theme?: unknown;
+  ageMode?: unknown;
+  themeLocked?: unknown;
 }
 
 function resolveNewChildAgeMode(ageMode: unknown): AgeMode {
@@ -329,13 +341,49 @@ export const familyService = {
     return child;
   },
 
+  /**
+   * Resolves who is making a child-profile change. There is no session yet, so a
+   * request is treated as a parent only when it claims the parent role and passes
+   * the same PIN check as `verify-pin`; everything else is the child.
+   */
+  resolveActor(familyId: string, claimedActor?: string, pin?: string): ChildUpdateActor {
+    if (claimedActor !== 'parent') return 'child';
+    if (!familyService.verifyPin(familyId, pin).valid) {
+      throw new HttpError(403, 'Parent PIN is incorrect.');
+    }
+    return 'parent';
+  },
+
   async updateChild(
     familyId: string,
     childId: string,
-    input: { name?: string; avatar?: string; phone?: string }
+    input: ChildProfilePatch,
+    actor: ChildUpdateActor = 'parent'
   ): Promise<ChildProfile> {
     const family = getFamily(familyId);
     const child = getChild(family, childId);
+
+    if (actor === 'child') {
+      const parentOnly = (['name', 'avatar', 'phone', 'ageMode', 'themeLocked'] as const).filter(
+        (key) => input[key] !== undefined
+      );
+      if (parentOnly.length > 0) {
+        throw new HttpError(403, 'Only a parent can change this setting.');
+      }
+    }
+    if (input.theme !== undefined && !isChildTheme(input.theme)) {
+      throw new HttpError(400, 'Invalid theme.');
+    }
+    if (input.ageMode !== undefined && !isAgeMode(input.ageMode)) {
+      throw new HttpError(400, 'Invalid age mode.');
+    }
+    if (input.themeLocked !== undefined && typeof input.themeLocked !== 'boolean') {
+      throw new HttpError(400, 'Invalid theme lock.');
+    }
+    if (actor === 'child' && input.theme !== undefined && child.themeLocked) {
+      throw new HttpError(403, 'Theme is locked by a parent.');
+    }
+
     if (input.name !== undefined) {
       const name = input.name.trim();
       if (!name) throw new HttpError(400, 'Child name is required.');
@@ -352,6 +400,9 @@ export const familyService = {
       }
       child.phone = input.phone.trim() || undefined;
     }
+    if (isChildTheme(input.theme)) child.theme = input.theme;
+    if (isAgeMode(input.ageMode)) child.ageMode = input.ageMode;
+    if (typeof input.themeLocked === 'boolean') child.themeLocked = input.themeLocked;
     await store.save();
     return child;
   },
