@@ -182,12 +182,12 @@ LOG_CLIENT_ENDPOINT=on
 9. `npm run build`, `npx tsc --noEmit` and server startup all pass; the migration logs its counts once and no errors on second start.
 10. `docs/debugging.md` exists and the playbook steps work end to end on one reproduced bug (show the output).
 
-## 9. Decisions needed from the owner
+## 9. Decisions (owner)
 
-1. Approve new dependency `pino` (+ `pino-pretty` dev-only). Alternative without dependencies: a small custom JSON logger (about 80 lines). Recommended: pino.
-2. Keep the client log endpoint enabled in production builds? Default: enabled, rate-limited.
-3. Log retention: 7 days default. Confirm or change.
-4. Are log lines with `titles` (task or reward names) acceptable at `debug` only? Default: yes, `debug` only.
+1. **Approved:** `pino` as a runtime dependency, `pino-pretty` as dev-only.
+2. **Approved:** client log endpoint stays enabled in production builds, with the rate limit from section 5.
+3. **Approved:** log retention is 7 days (`LOG_RETENTION_DAYS=7`).
+4. **Approved (spec default, owner did not object):** task and reward `titles` may appear in log lines at `debug` level only, never at `info` or above.
 
 ## 10. Implementation order
 
