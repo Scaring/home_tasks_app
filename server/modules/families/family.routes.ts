@@ -5,6 +5,7 @@
  */
 
 import { Router } from 'express';
+import { setActor } from '../../shared/logger/logger.ts';
 import { familyService } from './family.service.ts';
 
 export const familyRouter = Router();
@@ -47,6 +48,7 @@ familyRouter.patch('/families/:familyId/children/:childId', async (req, res) => 
     req.get('x-actor'),
     req.get('x-parent-pin')
   );
+  setActor(actor);
   res.json(
     await familyService.updateChild(req.params.familyId, req.params.childId, req.body ?? {}, actor)
   );

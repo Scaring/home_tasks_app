@@ -1,32 +1,29 @@
 /**
  * Root API router for the Modular Monolith backend.
  * Mounts each independent domain module (`families`, `categories`, `tasks`, `rewards`)
- * and attaches centralized `HttpError` handling.
+ * and attaches request logging, the `/api` 404 handler and error handling.
  */
 
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import express, { Router } from 'express';
 import { familyRouter } from '../modules/families/family.routes.ts';
 import { categoryRouter } from '../modules/categories/category.routes.ts';
 import { taskRouter } from '../modules/tasks/task.routes.ts';
 import { rewardRouter } from '../modules/rewards/reward.routes.ts';
-import { HttpError } from '../shared/errors.ts';
+import { logsRouter } from '../modules/logs/logs.routes.ts';
+import { apiErrorHandler, apiNotFound, logRequestBody } from '../shared/logger/errorHandler.ts';
 
 export const apiRouter = Router();
+
+// Parsed here so that parse errors reach the error handler below.
+apiRouter.use(express.json());
+apiRouter.use(logRequestBody);
 
 // Mount domain module routers
 apiRouter.use(familyRouter);
 apiRouter.use(categoryRouter);
 apiRouter.use(taskRouter);
 apiRouter.use(rewardRouter);
+apiRouter.use(logsRouter);
 
-// Centralized API error handler converting domain HttpErrors to JSON responses
-apiRouter.use(
-  (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    if (err instanceof HttpError) {
-      res.status(err.status).json({ error: err.message });
-      return;
-    }
-    console.error('Unhandled API error:', err);
-    res.status(500).json({ error: 'Internal server error.' });
-  }
-);
+apiRouter.use(apiNotFound);
+apiRouter.use(apiErrorHandler);

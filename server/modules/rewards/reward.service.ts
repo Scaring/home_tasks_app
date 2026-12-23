@@ -1,5 +1,6 @@
 import { generateId, getTodayDateKey, store } from '../../shared/database/store.ts';
 import { HttpError } from '../../shared/errors.ts';
+import { logEvent } from '../../shared/logger/domain.ts';
 import type {
   HistoryEntry,
   Reward,
@@ -76,6 +77,18 @@ function normalizeRewardInput(familyId: string, input: RewardInput) {
   };
 }
 
+function logClaimUpdates(claims: RewardClaim[]): void {
+  for (const claim of claims) {
+    logEvent('reward.claim_updated', {
+      familyId: claim.familyId,
+      claimId: claim._id,
+      childId: claim.childId,
+      status: claim.status,
+      costPoints: claim.costPoints,
+    });
+  }
+}
+
 export const rewardService = {
   async createReward(familyId: string, input: RewardInput): Promise<Reward> {
     const normalized = normalizeRewardInput(familyId, input);
@@ -89,6 +102,11 @@ export const rewardService = {
     };
     store.data.rewards.push(reward);
     await store.save();
+    logEvent(
+      'reward.created',
+      { familyId, rewardId: reward._id, type: reward.type },
+      { title: reward.title }
+    );
     return reward;
   },
 
@@ -120,6 +138,11 @@ export const rewardService = {
     };
     store.data.rewards.push(suggestion);
     await store.save();
+    logEvent(
+      'reward.suggested',
+      { familyId, rewardId: suggestion._id, childId: input.childId },
+      { title: suggestion.title }
+    );
     return suggestion;
   },
 
@@ -143,6 +166,11 @@ export const rewardService = {
       { isSuggestion: false, status: 'available' as const }
     );
     await store.save();
+    logEvent(
+      'reward.approved',
+      { familyId, rewardId, type: suggestion.type },
+      { title: suggestion.title }
+    );
     return suggestion;
   },
 
@@ -161,6 +189,7 @@ export const rewardService = {
       (item) => !(item._id === rewardId && item.familyId === familyId)
     );
     await store.save();
+    logEvent('reward.deleted', { familyId, rewardId, type: reward.type }, { title: reward.title });
     return { deleted: true };
   },
 
@@ -229,6 +258,11 @@ export const rewardService = {
     };
     store.data.rewardClaims.push(claim);
     await store.save();
+    logEvent(
+      'reward.claimed',
+      { familyId, claimId: claim._id, childId: child._id, status: claim.status, costPoints },
+      { title: reward.title }
+    );
     return { requested: true, claim, childPoints: child.childPoints };
   },
 
@@ -302,11 +336,13 @@ export const rewardService = {
       reward.status = 'claimed';
       store.data.history.push(...history);
       await store.save();
+      logClaimUpdates(relatedClaims);
       return { claim, reward, history };
     }
 
     for (const relatedClaim of relatedClaims) relatedClaim.status = 'rejected';
     await store.save();
+    logClaimUpdates(relatedClaims);
     return { claim, reward };
   },
 };

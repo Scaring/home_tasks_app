@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { MongoClient, type Db } from 'mongodb';
 import { DEFAULT_AGE_MODE, defaultThemeForAgeMode, type Task } from '../../../shared/types.ts';
+import { createLogger } from '../logger/logger.ts';
 import { migrateChildAppearance } from './migrations.ts';
 import {
   buildSeedData,
@@ -24,6 +25,13 @@ export {
   getTodayDateKey,
   type DatabaseSchema,
 } from './seed.ts';
+
+const log = createLogger('db');
+const schedulerLog = createLogger('scheduler');
+
+function logMigration(step: 'multi_child' | 'child_appearance', count: number): void {
+  if (count > 0) log.info({ event: 'db.migration', step, count }, 'db.migration');
+}
 
 const DATA_FILE = path.join(process.cwd(), 'server', 'data', 'db.json');
 
@@ -53,9 +61,11 @@ class MongoDatabaseStore {
     this.databaseName = process.env.MONGODB_DB_NAME?.replace(/^"|"$/g, '') || '';
 
     if (!uri) {
+      log.warn({ event: 'db.config_missing', setting: 'MONGODB_URI' }, 'db.config_missing');
       throw new Error('MONGODB_URI is not configured.');
     }
     if (!this.databaseName) {
+      log.warn({ event: 'db.config_missing', setting: 'MONGODB_DB_NAME' }, 'db.config_missing');
       throw new Error('MONGODB_DB_NAME is not configured.');
     }
 
@@ -71,10 +81,14 @@ class MongoDatabaseStore {
   }
 
   public async initialize(): Promise<void> {
+    const startedAt = Date.now();
     await this.client.connect();
     this.database = this.client.db(this.databaseName);
     await this.database.command({ ping: 1 });
-    console.log(`MongoDB connected to database "${this.databaseName}".`);
+    log.info(
+      { event: 'db.connected', database: this.databaseName, durationMs: Date.now() - startedAt },
+      'db.connected'
+    );
 
     await this.load();
   }
@@ -133,12 +147,8 @@ class MongoDatabaseStore {
       if (migrated > 0 || appearanceMigrated > 0) {
         await this.save();
       }
-      if (migrated > 0) {
-        console.log(`Migrated ${migrated} legacy documents for multi-child support.`);
-      }
-      if (appearanceMigrated > 0) {
-        console.log(`Backfilled theme/age mode on ${appearanceMigrated} child profiles.`);
-      }
+      logMigration('multi_child', migrated);
+      logMigration('child_appearance', appearanceMigrated);
       return;
     }
 
@@ -152,7 +162,11 @@ class MongoDatabaseStore {
         seeded = true;
       }
     } catch (err) {
-      console.error('Failed to migrate db.json; generating seed data:', err);
+      // Name only: a JSON parse message can quote file content, including PINs.
+      log.error(
+        { event: 'db.json_import_failed', reason: (err as Error).name },
+        'Failed to migrate db.json; generating seed data'
+      );
     }
 
     if (!seeded) {
@@ -162,13 +176,12 @@ class MongoDatabaseStore {
     const migrated = this.migrateLegacyMultiChildData();
     const appearanceMigrated = migrateChildAppearance(this.db.families);
     await this.save();
-    if (migrated > 0) {
-      console.log(`Migrated ${migrated} legacy documents for multi-child support.`);
-    }
-    if (appearanceMigrated > 0) {
-      console.log(`Backfilled theme/age mode on ${appearanceMigrated} child profiles.`);
-    }
-    console.log('Initialized MongoDB with ' + (seeded ? 'migrated JSON data.' : 'seed data.'));
+    logMigration('multi_child', migrated);
+    logMigration('child_appearance', appearanceMigrated);
+    log.info(
+      { event: 'db.seeded', source: seeded ? 'db.json' : 'seed data' },
+      'db.seeded'
+    );
   }
 
   private migrateLegacyMultiChildData(): number {
@@ -312,6 +325,7 @@ class MongoDatabaseStore {
       throw new Error('MongoDB is not initialized.');
     }
 
+    const startedAt = Date.now();
     await Promise.all([
       this.replaceCollection('families', this.db.families),
       this.replaceCollection('categories', this.db.categories),
@@ -320,6 +334,21 @@ class MongoDatabaseStore {
       this.replaceCollection('reward_claims', this.db.rewardClaims),
       this.replaceCollection('history', this.db.history),
     ]);
+    log.debug(
+      {
+        event: 'db.save',
+        counts: {
+          families: this.db.families.length,
+          categories: this.db.categories.length,
+          tasks: this.db.tasks.length,
+          rewards: this.db.rewards.length,
+          reward_claims: this.db.rewardClaims.length,
+          history: this.db.history.length,
+        },
+        durationMs: Date.now() - startedAt,
+      },
+      'db.save'
+    );
   }
 
   private async replaceCollection(name: string, documents: unknown[]): Promise<void> {
@@ -327,9 +356,20 @@ class MongoDatabaseStore {
       throw new Error('MongoDB is not initialized.');
     }
     const collection = this.database.collection(name);
-    await collection.deleteMany({});
-    if (documents.length > 0) {
-      await collection.insertMany(documents as object[]);
+    let step: 'delete' | 'insert' = 'delete';
+    try {
+      await collection.deleteMany({});
+      step = 'insert';
+      if (documents.length > 0) {
+        await collection.insertMany(documents as object[]);
+      }
+    } catch (err) {
+      // A failed insert after the delete leaves the collection incomplete.
+      log.error(
+        { event: 'db.save_failed', collection: name, step, documents: documents.length, err },
+        'db.save_failed'
+      );
+      throw err;
     }
   }
 
@@ -344,7 +384,8 @@ class MongoDatabaseStore {
    */
   public async syncTasksForFamily(familyId: string): Promise<void> {
     const todayKey = getTodayDateKey();
-    let changed = false;
+    let reset = 0;
+    let archived = 0;
 
     this.db.tasks = this.db.tasks.filter((task) => {
       const confirmedTime = task.confirmedAt ? new Date(task.confirmedAt) : undefined;
@@ -357,7 +398,7 @@ class MongoDatabaseStore {
         !Number.isNaN(confirmedTime.getTime()) &&
         getTodayDateKey(confirmedTime) !== todayKey
       ) {
-        changed = true;
+        archived += 1;
         return false;
       }
 
@@ -373,13 +414,17 @@ class MongoDatabaseStore {
         task.confirmedAt = undefined;
         task.bonusAwarded = undefined;
         task.lastResetDate = todayKey;
-        changed = true;
+        reset += 1;
       }
       return true;
     });
 
-    if (changed) {
+    if (reset > 0 || archived > 0) {
       await this.save();
+      schedulerLog.info(
+        { event: 'scheduler.rollover', familyId, resetDaily: reset, archivedOneTime: archived },
+        'scheduler.rollover'
+      );
     }
   }
 }
