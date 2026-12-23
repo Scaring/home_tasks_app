@@ -15,8 +15,8 @@ So the app is effectively unauthenticated. This proposal adds real identity with
 
 - **Family = tenant.** Every record is scoped by `familyId`. The server checks membership on every request, not just on login.
 - **Parent account:** email + password. Created on registration, which also creates the family. Password hashed with argon2id (fallback: bcrypt cost ≥ 12).
-- **Second parent:** invited from the first parent's account via a one-time invite link or 8-character code, valid 48h, single use.
-- **Child profile:** no email, no password. Created by a parent. Optional **phone number** as the child's access identifier (stored normalized, E.164). The child signs in with phone number + **own 4–6 digit PIN** (hashed). Each child has a separate PIN. Parent can reset a child's PIN from the parent account.
+- **Second parent:** invited from the first parent's account via a one-time invite link or 8-character code, valid 48h, single use. Sets a password on first login (see decision 9).
+- **Child profile:** no email. Created by a parent. Every family member, including children, has a **phone number** connected to the family (stored normalized, E.164). Child signs in with phone number + **own 6-digit PIN** (hashed). Each child has a separate PIN. Parent can reset a child's PIN from the parent account. On first login the child sets the PIN (decision 9).
 - **Parent PIN:** kept for sensitive actions (approve rewards, change points, edit members). Stored hashed, not plaintext. Replaces the current `parentPin` field.
 
 ## Tokens (JWT)
@@ -25,7 +25,7 @@ Replaces the server-side session model. Stateless signed JWTs, one per signed-in
 
 - **Master token:** issued to the parent who registered the family. Role `master`.
 - **Secondary token:** issued to every other member (second parent, child). Role `secondary`.
-- Both token types have the same lifetime (owner decision, see section "Decisions" item 5). Value still open (see open questions).
+- Both token types have the same lifetime: **7 days** (owner decision 5a).
 - Claims: `sub` (member id), `familyId`, `role` (`master` | `secondary`), `memberType` (`parent` | `child`), `tv` (token version, see revocation), `iat`, `exp`. No PINs, emails or phone numbers in claims.
 - Signing: HS256 with a secret from environment (`JWT_SECRET`, at least 256 bits). The server refuses to start in production without it. Verification pins the algorithm list (`HS256` only); `alg: none` is rejected.
 - Delivery: `HttpOnly`, `SameSite=Lax`, `Secure` cookie. Not readable from JS, so no token in `localStorage`. `Secure` is required when `NODE_ENV=production`.
@@ -83,7 +83,7 @@ The app must be safe for users on the open internet, not only on a home LAN.
 
 1. Children have no email. They sign in by phone number + their own PIN. Email for children is not planned.
 2. Each child has a separate PIN.
-3. No email verification in the MVP. Add later.
+3. **Changed by decision 8:** email verification is required for the registering parent. The rest of the MVP still has no password reset.
 4. No password reset in the MVP. Recovery is via the second parent or a manual DB edit.
 
 ## Decisions (JWT rework, owner request)
@@ -92,9 +92,15 @@ The app must be safe for users on the open internet, not only on a home LAN.
 6. **Spec default, owner did not object:** server-side session storage is replaced by JWT plus a per-member `tokenVersion` check (see "Tokens (JWT)").
 7. **Spec default, owner did not object:** tokens are delivered in an `HttpOnly` cookie, not in JS-readable storage.
 
-## Open questions (owner must answer before implementation)
+## Decisions (owner answers to open questions)
 
-a. Token lifetime for all members: 7 days, 30 days, or other? The previous draft had 30 days for parents and 7 days for children; the new rule makes them equal.
-b. Public-internet risk: children sign in with a 4–6 digit PIN. A 4-digit PIN has 10,000 combinations. Is the 5-attempt, 5-minute lockout enough, or should child PINs be 6 digits minimum?
-c. Phone number uniqueness: is a phone number unique across all families, or only within one? If global, a phone number reveals which family it belongs to via the login response. Should child login also require a family code?
-d. Without email verification or password reset (decision 3 and 4), a public parent account can be created with someone else's email. Acceptable for MVP, or should email verification move into this phase?
+5a. **Token lifetime: 7 days** for master and secondary tokens.
+5b. **Child PIN: 6 digits** (minimum and fixed length). The 5-attempt, 5-minute lockout still applies.
+5c. **Phone numbers are connected to the family.** Each family member has a phone number tied to that family. Child login is phone + PIN as before, and the login must resolve the phone number within the family context (exact rule for a number used in two families is still to be specified; see open question e).
+8. **Email verification for the registering parent.** Registration creates the account, sends a verification email, and the family is active only after the link is confirmed. Unverified accounts cannot sign in.
+9. **First login sets the password.** Every family member except the one who registered the family sets their own password on first login. Sets the password, not a PIN, for second parents. For children the same first-login step sets the 6-digit PIN (owner wording: "set the password"; see open question f).
+
+## Open questions (remaining)
+
+e. Phone number used in two families: may one phone number belong to members of two families? If yes, child login needs a family code or a second identifier to choose the family. If no, the number must be unique globally.
+f. Children and "password": owner wrote "set the password" on first login. Children have no email and sign in with phone + PIN, so this is read as "set the 6-digit PIN". Confirm, or should children also get a password?
