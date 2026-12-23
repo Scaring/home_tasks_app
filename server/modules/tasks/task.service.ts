@@ -7,6 +7,7 @@
 
 import { generateId, getTodayDateKey, store } from '../../shared/database/store.ts';
 import { HttpError } from '../../shared/errors.ts';
+import { logEvent } from '../../shared/logger/domain.ts';
 import { levelForExperience } from '../families/family.service.ts';
 import type {
   ChildProfile,
@@ -135,6 +136,16 @@ export const taskService = {
 
     store.data.tasks.push(...tasks);
     await store.save();
+    logEvent(
+      'task.created',
+      {
+        familyId,
+        taskId: tasks.map((task) => task._id),
+        childIds,
+        recurrence: taskRecurrence,
+      },
+      { title }
+    );
     return tasks;
   },
 
@@ -170,6 +181,11 @@ export const taskService = {
 
     store.data.tasks.push(suggestion);
     await store.save();
+    logEvent(
+      'task.suggested',
+      { familyId, taskId: suggestion._id, childId: child._id, recurrence: suggestion.recurrence },
+      { title: suggestion.title }
+    );
     return suggestion;
   },
 
@@ -232,6 +248,16 @@ export const taskService = {
     store.data.tasks.splice(taskIndex, 1, ...approvedTasks);
 
     await store.save();
+    logEvent(
+      'task.approved',
+      {
+        familyId,
+        taskId: approvedTasks.map((item) => item._id),
+        childIds,
+        recurrence: taskRecurrence,
+      },
+      { title: task.title }
+    );
     return approvedTasks;
   },
 
@@ -251,6 +277,7 @@ export const taskService = {
       throw new HttpError(400, 'Confirmed tasks cannot be moved.');
     }
 
+    const previousStatus = task.status;
     task.status = status;
     if (status === 'done') {
       task.completedAt = new Date().toISOString();
@@ -261,6 +288,7 @@ export const taskService = {
     }
 
     await store.save();
+    logEvent('task.status_changed', { familyId, taskId, from: previousStatus, to: status });
     return task;
   },
 
@@ -286,6 +314,11 @@ export const taskService = {
       task.verificationStatus = 'none';
       task.completedAt = undefined;
       await store.save();
+      logEvent(
+        'task.rejected',
+        { familyId, taskId, childId: child._id, pointsEarned: 0, bonus: 0, levelBonus: 0 },
+        { title: task.title }
+      );
       return { task };
     }
 
@@ -318,6 +351,7 @@ export const taskService = {
     child.childPoints += totalEarned;
     child.totalPointsEarned += totalEarned;
     child.experiencePoints += earnedExperience;
+    const previousLevel = child.level;
     child.level = Math.max(child.level, levelForExperience(child.experiencePoints));
 
     const category = store.data.categories.find((c) => c._id === task.categoryId);
@@ -339,6 +373,21 @@ export const taskService = {
 
     store.data.history.push(historyEntry);
     await store.save();
+    logEvent(
+      'task.confirmed',
+      {
+        familyId,
+        taskId,
+        childId: child._id,
+        pointsEarned: totalEarned,
+        bonus: earnedBonus,
+        levelBonus,
+      },
+      { title: task.title }
+    );
+    if (child.level > previousLevel) {
+      logEvent('level.up', { familyId, childId: child._id, level: child.level });
+    }
 
     return {
       task,
@@ -371,6 +420,7 @@ export const taskService = {
       (scope === 'group' ? item.groupId !== task.groupId : item._id !== taskId)
     );
     await store.save();
+    logEvent('task.deleted', { familyId, taskId, scope }, { title: task.title });
     return { deleted: true };
   },
 };

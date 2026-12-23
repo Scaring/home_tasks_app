@@ -11,6 +11,7 @@ import {
   store,
 } from '../../shared/database/store.ts';
 import { HttpError } from '../../shared/errors.ts';
+import { logDebugEvent, logEvent } from '../../shared/logger/domain.ts';
 import {
   DEFAULT_AGE_MODE,
   defaultThemeForAgeMode,
@@ -159,6 +160,11 @@ export const familyService = {
     store.data.families.push(family);
     store.data.categories.push(...categories);
     await store.save();
+    logEvent('family.created', {
+      familyId,
+      parentCount: parentMembers.length,
+      childCount: childProfiles.length,
+    });
 
     return sanitizeFamily(family);
   },
@@ -169,7 +175,13 @@ export const familyService = {
     if (!family.parentPin) {
       return { valid: true };
     }
-    return { valid: String(pin ?? '').trim() === family.parentPin };
+    const valid = String(pin ?? '').trim() === family.parentPin;
+    if (valid) {
+      logDebugEvent('auth.pin_verified', { familyId });
+    } else {
+      logEvent('auth.pin_failed', { familyId, reason: pin ? 'mismatch' : 'missing' });
+    }
+    return { valid };
   },
 
   /**
@@ -269,6 +281,10 @@ export const familyService = {
       });
     }
     await store.save();
+    logEvent('points.spent_xp', { familyId, childId: child._id, points: amount, level: child.level });
+    if (child.level > previousLevel) {
+      logEvent('level.up', { familyId, childId: child._id, level: child.level });
+    }
 
     return {
       childId: child._id,
@@ -304,6 +320,12 @@ export const familyService = {
     };
     store.data.history.push(historyEntry);
     await store.save();
+    logEvent('points.awarded', {
+      familyId,
+      childId: child._id,
+      points: amount,
+      newBalance: child.childPoints,
+    });
 
     return {
       childId: child._id,
@@ -338,6 +360,7 @@ export const familyService = {
     };
     family.children.push(child);
     await store.save();
+    logEvent('child.added', { familyId, childId: child._id });
     return child;
   },
 
@@ -384,6 +407,8 @@ export const familyService = {
       throw new HttpError(403, 'Theme is locked by a parent.');
     }
 
+    const before = { ...child };
+
     if (input.name !== undefined) {
       const name = input.name.trim();
       if (!name) throw new HttpError(400, 'Child name is required.');
@@ -404,6 +429,29 @@ export const familyService = {
     if (isAgeMode(input.ageMode)) child.ageMode = input.ageMode;
     if (typeof input.themeLocked === 'boolean') child.themeLocked = input.themeLocked;
     await store.save();
+
+    const changedFields = (
+      ['name', 'avatar', 'phone', 'theme', 'ageMode', 'themeLocked'] as const
+    ).filter((key) => before[key] !== child[key]);
+    if (changedFields.length > 0) {
+      logEvent('child.updated', { familyId, childId, changedFields });
+    }
+    if (before.theme !== child.theme) {
+      logEvent('child.theme_changed', {
+        familyId,
+        childId,
+        from: before.theme,
+        to: child.theme,
+        actor,
+      });
+    }
+    if (before.themeLocked !== child.themeLocked) {
+      logEvent(child.themeLocked ? 'child.theme_locked' : 'child.theme_unlocked', {
+        familyId,
+        childId,
+        actor,
+      });
+    }
     return child;
   },
 
@@ -437,6 +485,7 @@ export const familyService = {
       (claim) => !(claim.familyId === familyId && claim.childId === child._id)
     );
     await store.save();
+    logEvent('child.removed', { familyId, childId: child._id });
     return { deleted: true };
   },
 };

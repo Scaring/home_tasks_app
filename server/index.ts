@@ -4,12 +4,19 @@
  * daily recurring quests, and serves the built React SPA in production.
  */
 
+// Must stay first: captures errors thrown while the modules below load.
+import './shared/logger/processHandlers.ts';
 import express from 'express';
 import cors from 'cors';
 import path from 'node:path';
 import fs from 'node:fs';
 import { apiRouter } from './routes/api.ts';
 import { store } from './shared/database/store.ts';
+import { createLogger } from './shared/logger/logger.ts';
+import { requestContext } from './shared/logger/requestContext.ts';
+
+const log = createLogger('server');
+const schedulerLog = createLogger('scheduler');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3001;
@@ -26,19 +33,24 @@ function scheduleMidnightTaskRollover(): void {
   const nextMidnight = new Date();
   nextMidnight.setHours(24, 0, 0, 0);
 
+  schedulerLog.info(
+    { event: 'scheduler.next_run', nextRun: nextMidnight.toISOString() },
+    'scheduler.next_run'
+  );
+
   setTimeout(async () => {
     try {
       await syncAllFamilyTasks();
     } catch (err) {
-      console.error('Failed to roll over tasks at midnight:', err);
+      schedulerLog.error({ event: 'scheduler.rollover_failed', err }, 'Failed to roll over tasks at midnight');
     } finally {
       scheduleMidnightTaskRollover();
     }
   }, nextMidnight.getTime() - Date.now());
 }
 
-app.use(cors());
-app.use(express.json());
+app.use(requestContext);
+app.use(cors({ exposedHeaders: ['X-Request-Id'] }));
 app.use('/api', apiRouter);
 
 // Serve built frontend in production if dist/ exists
@@ -55,8 +67,16 @@ async function start(): Promise<void> {
   await syncAllFamilyTasks();
   scheduleMidnightTaskRollover();
 
-  app.listen(PORT, () => {
-    console.log(`QuestBoard API server running on http://localhost:${PORT}`);
+  // Express 5 reports listen errors (e.g. port in use) to this callback.
+  app.listen(PORT, (error) => {
+    if (error) {
+      log.fatal({ event: 'server.listen_failed', err: error }, 'Failed to start QuestBoard');
+      process.exit(1);
+    }
+    log.info(
+      { event: 'server.started', port: PORT },
+      `QuestBoard API server running on http://localhost:${PORT}`
+    );
   });
 }
 
@@ -69,6 +89,6 @@ process.once('SIGINT', shutdown);
 process.once('SIGTERM', shutdown);
 
 start().catch((error) => {
-  console.error('Failed to start QuestBoard:', error);
+  log.fatal({ event: 'server.start_failed', err: error }, 'Failed to start QuestBoard');
   process.exit(1);
 });
