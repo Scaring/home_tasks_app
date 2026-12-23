@@ -96,11 +96,10 @@ The app must be safe for users on the open internet, not only on a home LAN.
 
 5a. **Token lifetime: 7 days** for master and secondary tokens.
 5b. **Child PIN: 6 digits** (minimum and fixed length). The 5-attempt, 5-minute lockout still applies.
-5c. **Phone numbers are connected to the family.** Each family member has a phone number tied to that family. Child login is phone + PIN as before, and the login must resolve the phone number within the family context (exact rule for a number used in two families is still to be specified; see open question e).
+5c. **Phone numbers are connected to the family and unique across all families.** Each family member has a phone number tied to that family. A phone number belongs to exactly one member in exactly one family, so child login is phone + PIN with no family code. Enforce uniqueness with a database unique constraint on the normalized (E.164) number.
 8. **Email verification for the registering parent.** Registration creates the account, sends a verification email, and the family is active only after the link is confirmed. Unverified accounts cannot sign in.
-9. **First login sets the password.** Every family member except the one who registered the family sets their own password on first login. Sets the password, not a PIN, for second parents. For children the same first-login step sets the 6-digit PIN (owner wording: "set the password"; see open question f).
+9. **First login sets the password.** Every family member except the one who registered the family sets their own credential on first login. Second parents set a password. Children set their 6-digit PIN, which is their password (owner decision f).
 
-## Open questions (remaining)
+## Open questions
 
-e. Phone number used in two families: may one phone number belong to members of two families? If yes, child login needs a family code or a second identifier to choose the family. If no, the number must be unique globally.
-f. Children and "password": owner wrote "set the password" on first login. Children have no email and sign in with phone + PIN, so this is read as "set the 6-digit PIN". Confirm, or should children also get a password?
+None outstanding from the owner's answers to date.
