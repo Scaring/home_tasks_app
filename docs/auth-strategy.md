@@ -19,12 +19,20 @@ So the app is effectively unauthenticated. This proposal adds real identity with
 - **Child profile:** no email, no password. Created by a parent. Optional **phone number** as the child's access identifier (stored normalized, E.164). The child signs in with phone number + **own 4–6 digit PIN** (hashed). Each child has a separate PIN. Parent can reset a child's PIN from the parent account.
 - **Parent PIN:** kept for sensitive actions (approve rewards, change points, edit members). Stored hashed, not plaintext. Replaces the current `parentPin` field.
 
-## Sessions
+## Tokens (JWT)
 
-- Server-issued session cookie: `HttpOnly`, `SameSite=Lax`, `Secure` when served over HTTPS. Random 256-bit token, stored hashed server-side.
-- Lifetime: parents 30 days sliding; child sessions 7 days, and the child cannot change parent settings.
-- Logout invalidates the server-side session.
-- Works on LAN over plain HTTP for the MVP. `Secure` is enabled automatically once HTTPS is configured.
+Replaces the server-side session model. Stateless signed JWTs, one per signed-in member.
+
+- **Master token:** issued to the parent who registered the family. Role `master`.
+- **Secondary token:** issued to every other member (second parent, child). Role `secondary`.
+- Both token types have the same lifetime (owner decision, see section "Decisions" item 5). Value still open (see open questions).
+- Claims: `sub` (member id), `familyId`, `role` (`master` | `secondary`), `memberType` (`parent` | `child`), `tv` (token version, see revocation), `iat`, `exp`. No PINs, emails or phone numbers in claims.
+- Signing: HS256 with a secret from environment (`JWT_SECRET`, at least 256 bits). The server refuses to start in production without it. Verification pins the algorithm list (`HS256` only); `alg: none` is rejected.
+- Delivery: `HttpOnly`, `SameSite=Lax`, `Secure` cookie. Not readable from JS, so no token in `localStorage`. `Secure` is required when `NODE_ENV=production`.
+- Revocation: each member row stores `tokenVersion`. Every request checks the token's `tv` against the stored value (one indexed lookup per request). Logout, PIN reset, removal from family, or a suspected leak increments `tokenVersion`, which invalidates every token that member holds. A JWT cannot be revoked otherwise, so this check is required, not optional.
+- Authorization is still server-side on every request: `role` decides what a secondary token may do (see Roles table). Secondary tokens cannot call master-only routes even when they hold a valid signature.
+
+Why not stateless-only: without the `tv` check, a stolen token stays valid until `exp`. With a 30-day lifetime that is too long for a public service.
 
 ## Brute-force protection
 
@@ -59,9 +67,34 @@ So the app is effectively unauthenticated. This proposal adds real identity with
 2. Optional: invite second parent (copy code/link).
 3. Land on child board or parent board.
 
+## Public deployment requirements
+
+The app must be safe for users on the open internet, not only on a home LAN.
+
+- HTTPS only in production. HTTP allowed only for `NODE_ENV=development`.
+- Rate limits on all auth endpoints, per IP and per account (the lockout rule above).
+- CORS restricted to the app origin. No wildcard.
+- Security headers on responses (CSP, `X-Content-Type-Options`, `Referrer-Policy`, HSTS once HTTPS is confirmed).
+- Passwords, PINs and tokens never logged. Use the redaction rules from `docs/logging-spec.md` (section 3.6).
+- Secrets only from environment; no defaults in code.
+- Token and PIN comparisons use constant-time functions.
+
 ## Decisions (confirmed by owner)
 
 1. Children have no email. They sign in by phone number + their own PIN. Email for children is not planned.
 2. Each child has a separate PIN.
 3. No email verification in the MVP. Add later.
 4. No password reset in the MVP. Recovery is via the second parent or a manual DB edit.
+
+## Decisions (JWT rework, owner request)
+
+5. **Changed:** all members get JWTs with the same lifetime. Parent who registered the family gets a `master` token; every other member (second parent, child) gets a `secondary` token. Owner's wording: "parent who registered family will get master jwt, and family members will get secondary jwt with the same life time." Lifetime value: **open**, see open questions.
+6. **Spec default, owner did not object:** server-side session storage is replaced by JWT plus a per-member `tokenVersion` check (see "Tokens (JWT)").
+7. **Spec default, owner did not object:** tokens are delivered in an `HttpOnly` cookie, not in JS-readable storage.
+
+## Open questions (owner must answer before implementation)
+
+a. Token lifetime for all members: 7 days, 30 days, or other? The previous draft had 30 days for parents and 7 days for children; the new rule makes them equal.
+b. Public-internet risk: children sign in with a 4–6 digit PIN. A 4-digit PIN has 10,000 combinations. Is the 5-attempt, 5-minute lockout enough, or should child PINs be 6 digits minimum?
+c. Phone number uniqueness: is a phone number unique across all families, or only within one? If global, a phone number reveals which family it belongs to via the login response. Should child login also require a family code?
+d. Without email verification or password reset (decision 3 and 4), a public parent account can be created with someone else's email. Acceptable for MVP, or should email verification move into this phase?
