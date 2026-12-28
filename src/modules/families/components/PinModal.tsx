@@ -4,8 +4,8 @@
  */
 
 import { useState, type FormEvent } from 'react';
-import { Lock, X } from 'lucide-react';
 import { useI18n } from '../../../i18n';
+import { Icon } from '../../../icons/Icon';
 
 interface PinModalProps {
   familyName: string;
@@ -44,10 +44,14 @@ export function PinModal({ familyName, onClose, onVerify }: PinModalProps) {
       >
         <div className="modal-header">
           <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Lock size={18} /> {t('parentAccess')}
+            <Icon name="status.lock" size={20} /> {t('parentAccess')}
           </h2>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>
-            <X size={16} />
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={onClose}
+            aria-label={t('close')}
+          >
+            <Icon name="action.close" />
           </button>
         </div>
 

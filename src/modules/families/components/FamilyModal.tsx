@@ -1,166 +1,256 @@
 /**
- * Modal dialog for creating a new family group (1–2 parents, 1 child, optional PIN).
+ * Modal dialog for application settings.
+ * Child view: language + own "Look". Parent view (behind the PIN): manage
+ * children plus each child's theme, age mode and theme lock.
  */
 
-import { useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
-import { useI18n } from '../../../i18n';
+import { useState } from 'react';
+import { useI18n, type Language } from '../../../i18n';
+import {
+  DEFAULT_AGE_MODE,
+  type AgeMode,
+  type ChildProfile,
+  type ChildTheme,
+  type FamilySummary,
+  type MemberRole,
+} from '../../../../shared/types';
+import { Emoji, Icon } from '../../../icons/Icon';
+import { emojiFor } from '../../../icons/iconMap';
+import { ChildLookSettings } from '../../settings/ChildLookSettings';
+import { ParentChildSettings, ParentPinGate } from '../../settings/ParentChildSettings';
+import { AgeModeSelect } from './AgeModeSelect';
+import { AvatarPicker } from './AvatarPicker';
 
 interface FamilyModalProps {
   onClose: () => void;
-  onCreate: (payload: {
+  family: FamilySummary;
+  role?: MemberRole;
+  activeChild?: ChildProfile;
+  hasParentAuth?: boolean;
+  onAddChild?: (payload: {
     name: string;
-    parents: Array<{ name: string; avatar: string }>;
-    child: { name: string; avatar: string };
-    parentPin?: string;
+    avatar?: string;
+    ageMode?: AgeMode;
+    phone?: string;
   }) => Promise<void>;
+  onUpdateChild?: (
+    childId: string,
+    payload: { name: string }
+  ) => Promise<void>;
+  onRemoveChild?: (childId: string) => Promise<void>;
+  onUnlockParent?: (pin: string) => Promise<boolean>;
+  onChangeOwnTheme?: (theme: ChildTheme) => Promise<void>;
+  onUpdateChildSettings?: (
+    childId: string,
+    patch: { theme?: ChildTheme; ageMode?: AgeMode; themeLocked?: boolean }
+  ) => Promise<void>;
 }
 
-export function FamilyModal({ onClose, onCreate }: FamilyModalProps) {
-  const { t } = useI18n();
-  const [name, setName] = useState('');
-  const [parent1, setParent1] = useState('');
-  const [hasSecondParent, setHasSecondParent] = useState(true);
-  const [parent2, setParent2] = useState('');
-  const [childName, setChildName] = useState('');
-  const [childAvatar, setChildAvatar] = useState('🦊');
-  const [parentPin, setParentPin] = useState('');
+export function FamilyModal({
+  onClose,
+  family,
+  role = 'parent',
+  activeChild,
+  hasParentAuth = false,
+  onAddChild,
+  onUpdateChild,
+  onRemoveChild,
+  onUnlockParent,
+  onChangeOwnTheme,
+  onUpdateChildSettings,
+}: FamilyModalProps) {
+  const { lang, setLang, t } = useI18n();
+  const [newChildName, setNewChildName] = useState('');
+  const [newChildPhone, setNewChildPhone] = useState('');
+  const [newChildAvatar, setNewChildAvatar] = useState(emojiFor('avatar.fox'));
+  const [newChildAgeMode, setNewChildAgeMode] = useState<AgeMode>(DEFAULT_AGE_MODE);
+  const [editedChildNames, setEditedChildNames] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  /** Validates member inputs and delegates creation to the parent handler. */
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError('');
-
-    const parents = [{ name: parent1.trim(), avatar: '🦸‍♀️' }];
-    if (hasSecondParent && parent2.trim()) {
-      parents.push({ name: parent2.trim(), avatar: '🦸‍♂️' });
-    }
-
-    if (!name.trim() || !parents[0].name || !childName.trim()) {
-      setError(t('familyRequiredErr'));
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      await onCreate({
-        name: name.trim(),
-        parents,
-        child: { name: childName.trim(), avatar: childAvatar },
-        parentPin: parentPin.trim() || undefined,
-      });
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create family');
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  const showParentSettings = role === 'parent';
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        className={`modal-card ${showParentSettings ? 'modal-wide' : ''}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h2>{t('createFamilyTitle')}</h2>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>
-            <X size={16} />
+          <h2>
+            <Icon name="nav.settings" /> {t('settings')}
+          </h2>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onClose}
+            aria-label={t('close')}
+          >
+            <Icon name="action.close" />
           </button>
         </div>
 
-        <form className="form-grid" onSubmit={handleSubmit}>
-          {error && <div className="error-banner">{error}</div>}
-
-          <div className="field">
-            <label>{t('familyName')}</label>
-            <input
-              placeholder={t('familyNamePlaceholder')}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="field">
-            <label>{t('parent1Name')}</label>
-            <input
-              placeholder={t('parent1Placeholder')}
-              value={parent1}
-              onChange={(e) => setParent1(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="field">
-            <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <input
-                type="checkbox"
-                style={{ width: 'auto' }}
-                checked={hasSecondParent}
-                onChange={(e) => setHasSecondParent(e.target.checked)}
-              />
-              {t('addSecondParent')}
-            </label>
-            {hasSecondParent && (
-              <input
-                placeholder={t('parent2Placeholder')}
-                value={parent2}
-                onChange={(e) => setParent2(e.target.value)}
-              />
-            )}
-          </div>
-
-          <div className="form-row">
-            <div className="field">
-              <label>{t('childName')}</label>
-              <input
-                placeholder={t('childNamePlaceholder')}
-                value={childName}
-                onChange={(e) => setChildName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="field">
-              <label>{t('childAvatar')}</label>
-              <select
-                value={childAvatar}
-                onChange={(e) => setChildAvatar(e.target.value)}
+        <div className="settings-section">
+          <label className="settings-label">{t('language')}</label>
+          <div className="language-options" aria-label={t('language')}>
+            {([
+              ['en', t('english')],
+              ['uk', t('ukrainian')],
+            ] as Array<[Language, string]>).map(([language, label]) => (
+              <button
+                key={language}
+                type="button"
+                className={`language-option ${lang === language ? 'active' : ''}`}
+                onClick={() => setLang(language)}
+                aria-pressed={lang === language}
               >
-                <option value="🦊">🦊</option>
-                <option value="🦁">🦁</option>
-                <option value="🐼">🐼</option>
-                <option value="🦄">🦄</option>
-                <option value="🚀">🚀</option>
-                <option value="🦖">🦖</option>
-              </select>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+          <div className="form-grid">
+            {error && <div className="error-banner">{error}</div>}
+            {role === 'child' && activeChild && onChangeOwnTheme && (
+              <ChildLookSettings child={activeChild} onChangeTheme={onChangeOwnTheme} />
+            )}
+            {showParentSettings && !hasParentAuth && onUnlockParent && (
+              <ParentPinGate onUnlock={onUnlockParent} />
+            )}
+            {showParentSettings && hasParentAuth && (
+              <section className="settings-section">
+                <h3>{t('manageChildren')}</h3>
+                <div className="children-fields">
+                  {family.children.map((child) => {
+                    const editedName = editedChildNames[child._id] ?? child.name;
+                    const nameChanged = editedName.trim() !== child.name;
+                    return (
+                      <div className="child-edit-row child-settings-row" key={child._id}>
+                        <span className="child-avatar">
+                          <Emoji char={child.avatar} />
+                        </span>
+                        <input
+                          aria-label={t('childName')}
+                          value={editedName}
+                          onChange={(event) =>
+                            setEditedChildNames((current) => ({
+                              ...current,
+                              [child._id]: event.target.value,
+                            }))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={submitting || !editedName.trim() || !nameChanged}
+                          onClick={async () => {
+                            if (!onUpdateChild) return;
+                            setSubmitting(true);
+                            setError('');
+                            try {
+                              await onUpdateChild(child._id, {
+                                name: editedName.trim(),
+                              });
+                            } catch (err) {
+                              setError(
+                                err instanceof Error
+                                  ? err.message
+                                  : t('childRenameFailed')
+                              );
+                            } finally {
+                              setSubmitting(false);
+                            }
+                          }}
+                        >
+                          {t('save')}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-danger btn-sm"
+                          disabled={submitting || family.children.length <= 1}
+                          onClick={async () => {
+                            if (!onRemoveChild) return;
+                            setSubmitting(true);
+                            setError('');
+                            try {
+                              await onRemoveChild(child._id);
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : t('childRemoveFailed'));
+                            } finally {
+                              setSubmitting(false);
+                            }
+                          }}
+                        >
+                          {t('removeChild')}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="new-child-block add-child-block">
+                  <div className="child-edit-row add-child-row">
+                    <input
+                      placeholder={t('childNamePlaceholder')}
+                      aria-label={t('childName')}
+                      value={newChildName}
+                      onChange={(event) => setNewChildName(event.target.value)}
+                    />
+                    <AgeModeSelect value={newChildAgeMode} onChange={setNewChildAgeMode} />
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={submitting || !newChildName.trim() || !newChildPhone.trim() || family.children.length >= 6}
+                      onClick={async () => {
+                        if (!onAddChild) return;
+                        setSubmitting(true);
+                        setError('');
+                        try {
+                          await onAddChild({
+                            name: newChildName.trim(),
+                            avatar: newChildAvatar,
+                            ageMode: newChildAgeMode,
+                            phone: newChildPhone.trim(),
+                          });
+                          setNewChildName('');
+                          setNewChildPhone('');
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : t('childAddFailed'));
+                        } finally {
+                          setSubmitting(false);
+                        }
+                      }}
+                    >
+                      {t('addChild')}
+                    </button>
+                  </div>
+                  <div className="field">
+                    <input
+                      type="tel"
+                      placeholder={t('childPhonePlaceholder')}
+                      aria-label={t('childPhonePlaceholder')}
+                      value={newChildPhone}
+                      onChange={(event) => setNewChildPhone(event.target.value)}
+                    />
+                  </div>
+                  <AvatarPicker
+                    label={t('childAvatar')}
+                    value={newChildAvatar}
+                    onChange={setNewChildAvatar}
+                  />
+                </div>
+                <small>{t('maxChildren')}</small>
+              </section>
+            )}
+            {showParentSettings && hasParentAuth && onUpdateChildSettings && (
+              <ParentChildSettings children={family.children} onUpdate={onUpdateChildSettings} />
+            )}
+            <div className="modal-footer">
+              <button type="button" className="btn btn-ghost" onClick={onClose}>
+                {t('close')}
+              </button>
             </div>
           </div>
-
-          <div className="field">
-            <label>{t('parentPinLabel')}</label>
-            <input
-              type="password"
-              placeholder={t('parentPinPlaceholder')}
-              value={parentPin}
-              onChange={(e) => setParentPin(e.target.value)}
-              maxLength={8}
-            />
-          </div>
-
-          <div className="modal-footer">
-            <button type="button" className="btn btn-ghost" onClick={onClose}>
-              {t('cancel')}
-            </button>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={submitting}
-            >
-              {submitting ? t('creating') : t('createFamilyBtn')}
-            </button>
-          </div>
-        </form>
       </div>
     </div>
   );

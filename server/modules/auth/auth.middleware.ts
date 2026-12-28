@@ -8,13 +8,14 @@
 import type { NextFunction, Request, Response } from 'express';
 import { store } from '../../shared/database/store.ts';
 import { HttpError } from '../../shared/errors.ts';
-import type { Family, FamilyMember, JwtClaims } from '../../../shared/types.ts';
+import { setActor } from '../../shared/logger/logger.ts';
+import type { Family, FamilyMember, JwtClaims, StoredChild } from '../../../shared/types.ts';
 import { AUTH_COOKIE_NAME, verifyAuthToken } from './jwt.ts';
 
 export interface AuthContext {
   claims: JwtClaims;
   family: Family;
-  member: FamilyMember;
+  member: FamilyMember | StoredChild;
 }
 
 declare global {
@@ -26,9 +27,12 @@ declare global {
 }
 
 /** Finds a member inside a family by ID. */
-function findMemberInFamily(family: Family, memberId: string): FamilyMember | null {
-  if (family.child._id === memberId) return family.child;
-  return family.parents.find((p) => p._id === memberId) ?? null;
+function findMemberInFamily(family: Family, memberId: string): AuthContext['member'] | null {
+  return (
+    family.parents.find((parent) => parent._id === memberId) ??
+    family.children.find((child) => child._id === memberId) ??
+    null
+  );
 }
 
 /** Extracts client IP for rate limiting. */
@@ -73,6 +77,7 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
   }
 
   req.auth = { claims, family, member };
+  setActor(member.role);
   next();
 }
 
@@ -88,6 +93,19 @@ export function requireFamilyMember(req: Request, _res: Response, next: NextFunc
     return;
   }
   next();
+}
+
+/**
+ * Child a request acts on. Parents may name any child of the family (validated by the
+ * services); a child may only act as themselves.
+ */
+export function scopeChildId(req: Request, requested?: string): string | undefined {
+  const { member } = req.auth!;
+  if (member.role === 'parent') return requested;
+  if (requested && requested !== member._id) {
+    throw new HttpError(403, 'You can only do this for yourself.');
+  }
+  return member._id;
 }
 
 /** Ensures the authenticated member is a parent. */

@@ -6,6 +6,7 @@
     "properties": {
       "_id": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
       "familyId": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+      "childId": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
       "type": {
         "enum": [
           "task_completed",

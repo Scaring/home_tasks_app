@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
+import { Icon } from '../../icons/Icon';
 
 export function AcceptInvitePage() {
   const [searchParams] = useSearchParams();
@@ -39,7 +40,7 @@ export function AcceptInvitePage() {
     <main className="auth-shell">
       <section className="auth-panel">
         <Link className="auth-brand" to="/login" aria-label="QuestBoard home">
-          <span className="brand-logo">🏆</span>
+          <span className="brand-logo"><Icon name="brand.logo" size={26} /></span>
           <span>
             <strong>QuestBoard</strong>
             <small>Family task adventures</small>

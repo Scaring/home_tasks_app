@@ -9,9 +9,16 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, type FamilySummary } from "../../api";
 import { useI18n } from "../../i18n";
+import type { ChildProfileUpdate, ParentAuth } from "../families/family.api";
 import type {
+  AgeMode,
+  AuthMember,
+  ChildProfile,
+  ChildTheme,
   DashboardData,
   MemberRole,
+  Reward,
+  RewardType,
   Task,
   TaskRecurrence,
   TaskStatus,
@@ -19,19 +26,26 @@ import type {
 
 export function useBoardController() {
   const { t } = useI18n();
-  const { familyId = "", parentId } = useParams();
+  const { familyId = "", parentId, childId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
 
   // Core data state
   const [families, setFamilies] = useState<FamilySummary[]>([]);
+  const [sessionMember, setSessionMember] = useState<AuthMember | null>(null);
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [unlockedParentFamilies, setUnlockedParentFamilies] = useState<
     Record<string, boolean>
   >({});
+  // PIN verified in this session, kept in memory only and sent with parent-side child updates.
+  const [verifiedParentPin, setVerifiedParentPin] = useState<{
+    familyId: string;
+    pin: string;
+  } | null>(null);
 
   // Derived route & access state
   const role: MemberRole = parentId ? "parent" : "child";
+  const [activeChildId, setActiveChildIdState] = useState(childId ?? "");
   const activeTab: "board" | "history" = location.pathname.endsWith("/history")
     ? "history"
     : "board";
@@ -54,6 +68,9 @@ export function useBoardController() {
   const [showAddPoints, setShowAddPoints] = useState(false);
   const [showSpendExperience, setShowSpendExperience] = useState(false);
   const [showSuggestTask, setShowSuggestTask] = useState(false);
+  const [showSuggestReward, setShowSuggestReward] = useState(false);
+  const [approvingRewardSuggestion, setApprovingRewardSuggestion] =
+    useState<Reward | null>(null);
   const [approvingSuggestion, setApprovingSuggestion] = useState<Task | null>(
     null,
   );
@@ -67,32 +84,54 @@ export function useBoardController() {
   }, []);
 
   // Data loaders
-  const loadFamilies = useCallback(async () => {
+  const loadSession = useCallback(async () => {
     try {
-      const list = await api.getFamilies();
-      setFamilies(list);
+      const { member, family } = await api.getMe();
+      setSessionMember(member);
+      setFamilies([family]);
     } catch {
       navigate("/login", { replace: true });
     }
   }, [navigate]);
 
-  const loadDashboard = useCallback(
-    async (targetFamilyId: string) => {
-      if (!targetFamilyId) return;
-      try {
-        const data = await api.getDashboard(targetFamilyId);
-        setDashboard(data);
-      } catch {
-        navigate("/login", { replace: true });
-      }
-    },
-    [navigate],
-  );
+  const loadDashboard = useCallback(async (targetFamilyId: string) => {
+    if (!targetFamilyId) return;
+    let data: DashboardData;
+    try {
+      data = await api.getDashboard(
+        targetFamilyId,
+        role === "child" ? childId : undefined,
+      );
+    } catch {
+      navigate("/login", { replace: true });
+      return;
+    }
+    setDashboard(data);
+    setActiveChildIdState((current) =>
+      role === "child"
+        ? data.activeChildId ?? data.children[0]?._id ?? ""
+        : data.children.some((child) => child._id === current)
+          ? current
+          : data.children[0]?._id || "",
+    );
+  }, [childId, navigate, role]);
 
-  // Load family selector list on mount
+  // Load the signed-in member and their family on mount
   useEffect(() => {
-    loadFamilies();
-  }, [loadFamilies]);
+    loadSession();
+  }, [loadSession]);
+
+  // A child session only has its own board
+  useEffect(() => {
+    if (
+      sessionMember?.role === "child" &&
+      (parentId || childId !== sessionMember._id)
+    ) {
+      navigate(`/${sessionMember.familyId}/child-board/${sessionMember._id}`, {
+        replace: true,
+      });
+    }
+  }, [childId, navigate, parentId, sessionMember]);
 
   // Reload dashboard whenever route family or parent changes
   useEffect(() => {
@@ -100,7 +139,7 @@ export function useBoardController() {
     if (familyId) {
       loadDashboard(familyId);
     }
-  }, [familyId, parentId, loadDashboard]);
+  }, [familyId, parentId, childId, loadDashboard]);
 
   // Auto-refresh dashboard right after local midnight to reflect daily task resets
   useEffect(() => {
@@ -119,6 +158,12 @@ export function useBoardController() {
 
   // Redirect to login if the URL specifies a parentId that does not belong to this family
   useEffect(() => {
+    const firstChildId = dashboard?.activeChildId ?? dashboard?.children[0]?._id;
+    if (role === "child" && !childId && firstChildId) {
+      navigate(`/${familyId}/child-board/${firstChildId}`, {
+        replace: true,
+      });
+    }
     if (
       parentId &&
       dashboard &&
@@ -126,7 +171,39 @@ export function useBoardController() {
     ) {
       navigate("/login", { replace: true });
     }
-  }, [dashboard, navigate, parentId]);
+  }, [childId, dashboard, familyId, navigate, parentId, role]);
+
+  const setActiveChildId = (nextChildId: string) => {
+    setActiveChildIdState(nextChildId);
+  };
+
+  const parentAuth: ParentAuth | null = !dashboard
+    ? null
+    : !dashboard.family.hasParentPin
+      ? { pin: "" }
+      : verifiedParentPin?.familyId === dashboard.family._id
+        ? { pin: verifiedParentPin.pin }
+        : null;
+
+  /** Applies a child profile change to the dashboard copy without a reload. */
+  const patchChildLocally = (
+    childIdToPatch: string,
+    patch: Partial<ChildProfile>,
+  ) => {
+    const apply = (children: ChildProfile[]) =>
+      children.map((child) =>
+        child._id === childIdToPatch ? { ...child, ...patch } : child,
+      );
+    setDashboard((current) =>
+      current
+        ? {
+            ...current,
+            children: apply(current.children),
+            family: { ...current.family, children: apply(current.family.children) },
+          }
+        : current,
+    );
+  };
 
   // --- Domain Action Handlers ---
 
@@ -142,23 +219,54 @@ export function useBoardController() {
         ...prev,
         [dashboard.family._id]: true,
       }));
+      setVerifiedParentPin({ familyId: dashboard.family._id, pin });
       notify(t("toastParentUnlocked"));
     }
     return valid;
   };
 
-  const handleCreateFamily = async (payload: {
-    name: string;
-    parents: Array<{ name: string; avatar: string }>;
-    child: { name: string; avatar: string };
-    parentPin?: string;
-  }) => {
-    const created = await api.createFamily(payload);
-    const list = await api.getFamilies();
-    setFamilies(list);
-    setUnlockedParentFamilies((prev) => ({ ...prev, [created._id]: true }));
-    navigate(`/${created._id}/parent-board/${created.parents[0]._id}`);
-    notify(t("toastWelcome", { name: created.name }));
+  /** PIN gate inside parent settings (e.g. after signing in from the login page). */
+  const handleUnlockParentSettings = async (pin: string) => {
+    if (!dashboard) return false;
+    const { valid } = await api.verifyPin(dashboard.family._id, pin);
+    if (valid) setVerifiedParentPin({ familyId: dashboard.family._id, pin });
+    return valid;
+  };
+
+  /** Child changes their own theme: applied immediately, reverted if the server refuses. */
+  const handleChangeOwnTheme = async (theme: ChildTheme) => {
+    if (!dashboard || !activeChildId) return;
+    const child = dashboard.children.find((item) => item._id === activeChildId);
+    if (!child) return;
+    const previousTheme = child.theme;
+    patchChildLocally(activeChildId, { theme });
+    try {
+      const updated = await api.updateChild(dashboard.family._id, activeChildId, {
+        theme,
+      });
+      patchChildLocally(activeChildId, updated);
+    } catch (err) {
+      patchChildLocally(activeChildId, { theme: previousTheme });
+      // Pick up a lock the parent may have set meanwhile.
+      loadDashboard(dashboard.family._id).catch(() => undefined);
+      throw err;
+    }
+  };
+
+  /** Parent changes a child's theme, age mode or theme lock (PIN required). */
+  const handleUpdateChildSettings = async (
+    childIdToUpdate: string,
+    patch: Pick<ChildProfileUpdate, "theme" | "ageMode" | "themeLocked">,
+  ) => {
+    if (!dashboard) return;
+    if (!parentAuth) throw new Error(t("parentPinRequired"));
+    const updated = await api.updateChild(
+      dashboard.family._id,
+      childIdToUpdate,
+      patch,
+      parentAuth,
+    );
+    patchChildLocally(childIdToUpdate, updated);
   };
 
   const handleMoveTask = async (taskId: string, status: TaskStatus) => {
@@ -211,6 +319,7 @@ export function useBoardController() {
     bonusPoints: number;
     deadline?: string;
     recurrence: TaskRecurrence;
+    childIds: string[];
   }) => {
     if (!dashboard) return;
     await api.createTask(dashboard.family._id, payload);
@@ -234,11 +343,48 @@ export function useBoardController() {
     description: string;
     costPoints: number;
     icon: string;
+    type: RewardType;
+    targetChildIds: string[];
   }) => {
     if (!dashboard) return;
     await api.createReward(dashboard.family._id, payload);
     await loadDashboard(dashboard.family._id);
     notify(t("toastRewardAdded", { name: payload.title }));
+  };
+
+  const handleSuggestReward = async (payload: {
+    title: string;
+    description: string;
+    icon: string;
+  }) => {
+    if (!dashboard || !activeChildId) return;
+    await api.suggestReward(dashboard.family._id, {
+      ...payload,
+      childId: activeChildId,
+    });
+    await loadDashboard(dashboard.family._id);
+    notify(t("toastRewardSuggestionSent"));
+  };
+
+  const handleApproveRewardSuggestion = async (
+    rewardId: string,
+    payload: {
+      title: string;
+      description: string;
+      costPoints: number;
+      icon: string;
+      type: RewardType;
+      targetChildIds: string[];
+    },
+  ) => {
+    if (!dashboard) return;
+    await api.approveRewardSuggestion(
+      dashboard.family._id,
+      rewardId,
+      payload,
+    );
+    await loadDashboard(dashboard.family._id);
+    notify(t("toastSuggestionApproved"));
   };
 
   const handleSuggestTask = async (payload: {
@@ -247,7 +393,11 @@ export function useBoardController() {
     categoryId: string;
   }) => {
     if (!dashboard) return;
-    await api.suggestTask(dashboard.family._id, payload);
+    if (!activeChildId) throw new Error(t("selectChild"));
+    await api.suggestTask(dashboard.family._id, {
+      ...payload,
+      childId: activeChildId,
+    });
     await loadDashboard(dashboard.family._id);
     notify(t("toastSuggestionSent"));
   };
@@ -260,6 +410,7 @@ export function useBoardController() {
       deadline?: string;
       recurrence: TaskRecurrence;
       categoryId: string;
+      childIds?: string[];
     },
   ) => {
     if (!dashboard) return;
@@ -271,7 +422,12 @@ export function useBoardController() {
   const handleSpendExperience = async (points: number) => {
     if (!dashboard) return;
     try {
-      const result = await api.levelUp(dashboard.family._id, points);
+      if (!activeChildId) throw new Error(t("selectChild"));
+      const result = await api.levelUp(
+        dashboard.family._id,
+        activeChildId,
+        points,
+      );
       await loadDashboard(dashboard.family._id);
       notify(
         result.levelsGained > 0
@@ -288,7 +444,8 @@ export function useBoardController() {
 
   const handleAwardPoints = async (points: number) => {
     if (!dashboard) return;
-    await api.awardPoints(dashboard.family._id, points);
+    if (!activeChildId) throw new Error(t("selectChild"));
+    await api.awardPoints(dashboard.family._id, activeChildId, points);
     await loadDashboard(dashboard.family._id);
     notify(t("toastPointsAdded", { points }));
   };
@@ -303,7 +460,8 @@ export function useBoardController() {
   const handleClaimReward = async (rewardId: string) => {
     if (!dashboard) return;
     try {
-      await api.claimReward(dashboard.family._id, rewardId);
+      if (!activeChildId) throw new Error(t("selectChild"));
+      await api.claimReward(dashboard.family._id, rewardId, activeChildId);
       await loadDashboard(dashboard.family._id);
       notify(t("toastRewardRequested"));
     } catch (err) {
@@ -344,14 +502,50 @@ export function useBoardController() {
     }
   };
 
+  const handleAddChild = async (payload: {
+    name: string;
+    avatar?: string;
+    ageMode?: AgeMode;
+    phone?: string;
+  }) => {
+    if (!dashboard) return;
+    await api.addChild(dashboard.family._id, payload);
+    await loadDashboard(dashboard.family._id);
+  };
+
+  const handleUpdateChild = async (
+    childIdToUpdate: string,
+    payload: { name: string },
+  ) => {
+    if (!dashboard) return;
+    if (!parentAuth) throw new Error(t("parentPinRequired"));
+    await api.updateChild(
+      dashboard.family._id,
+      childIdToUpdate,
+      payload,
+      parentAuth,
+    );
+    await loadDashboard(dashboard.family._id);
+  };
+
+  const handleRemoveChild = async (childIdToRemove: string) => {
+    if (!dashboard) return;
+    await api.removeChild(dashboard.family._id, childIdToRemove);
+    await loadDashboard(dashboard.family._id);
+  };
+
   return {
     familyId,
     parentId,
     role,
     activeTab,
+    activeChildId,
+    setActiveChildId,
     families,
+    sessionRole: sessionMember?.role,
     dashboard,
     requiresParentPin,
+    hasParentAuth: parentAuth !== null,
     toast,
     modals: {
       showFamilyModal,
@@ -368,18 +562,23 @@ export function useBoardController() {
       setShowSpendExperience,
       showSuggestTask,
       setShowSuggestTask,
+      showSuggestReward,
+      setShowSuggestReward,
+      approvingRewardSuggestion,
+      setApprovingRewardSuggestion,
       approvingSuggestion,
       setApprovingSuggestion,
     },
     actions: {
       handleClosePinModal,
       handleVerifyPin,
-      handleCreateFamily,
       handleMoveTask,
       handleConfirmTask,
       handleCreateTask,
       handleCreateCategory,
       handleCreateReward,
+      handleSuggestReward,
+      handleApproveRewardSuggestion,
       handleSuggestTask,
       handleApproveSuggestion,
       handleSpendExperience,
@@ -389,6 +588,12 @@ export function useBoardController() {
       handleDecideRewardClaim,
       handleDeleteReward,
       handleLogout,
+      handleAddChild,
+      handleUpdateChild,
+      handleRemoveChild,
+      handleUnlockParentSettings,
+      handleChangeOwnTheme,
+      handleUpdateChildSettings,
     },
   };
 }

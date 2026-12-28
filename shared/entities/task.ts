@@ -13,6 +13,8 @@ export type VerificationStatus = 'none' | 'pending' | 'confirmed';
 export interface Task {
   _id: string;
   familyId: string;
+  groupId: string;
+  childId: string;
   title: string;
   description: string;
   categoryId: string;
@@ -24,6 +26,7 @@ export interface Task {
   verificationStatus: VerificationStatus;
   isSuggestion: boolean; // True when proposed by the child and not yet approved
   suggestedBy?: string;
+  suggestedByChildId?: string;
   createdByRole: MemberRole;
   completedAt?: string;
   confirmedAt?: string;

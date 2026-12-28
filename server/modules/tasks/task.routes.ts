@@ -8,6 +8,7 @@ import {
   requireAuth,
   requireFamilyMember,
   requireParent,
+  scopeChildId,
 } from '../auth/auth.middleware.ts';
 import { taskService } from './task.service.ts';
 
@@ -31,7 +32,10 @@ taskRouter.post(
   requireAuth,
   requireFamilyMember,
   async (req, res) => {
-    const suggestion = await taskService.suggestTask(req.auth!.family._id, req.body);
+    const suggestion = await taskService.suggestTask(req.auth!.family._id, {
+      ...req.body,
+      childId: scopeChildId(req, req.body?.childId),
+    });
     res.status(201).json(suggestion);
   }
 );
@@ -61,7 +65,8 @@ taskRouter.patch(
     const task = await taskService.updateStatus(
       req.auth!.family._id,
       String(req.params.taskId),
-      req.body?.status
+      req.body?.status,
+      req.auth!.member.role === 'child' ? req.auth!.member._id : undefined
     );
     res.json(task);
   }
@@ -90,10 +95,12 @@ taskRouter.delete(
   requireFamilyMember,
   requireParent,
   async (req, res) => {
+    const scope = req.body?.scope ?? req.query.scope;
     res.json(
       await taskService.deleteTask(
         req.auth!.family._id,
-        String(req.params.taskId)
+        String(req.params.taskId),
+        typeof scope === 'string' ? scope : 'child'
       )
     );
   }

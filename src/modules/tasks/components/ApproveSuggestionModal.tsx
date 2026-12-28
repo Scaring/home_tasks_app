@@ -5,13 +5,19 @@
  */
 
 import { useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
-import type { Category, Task, TaskRecurrence } from '../../../../shared/types';
+import type {
+  Category,
+  ChildProfile,
+  Task,
+  TaskRecurrence,
+} from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
+import { Icon } from '../../../icons/Icon';
 
 interface ApproveSuggestionModalProps {
   suggestion: Task;
   categories: Category[];
+  children: ChildProfile[];
   onClose: () => void;
   onApprove: (
     taskId: string,
@@ -21,6 +27,7 @@ interface ApproveSuggestionModalProps {
       deadline?: string;
       recurrence: TaskRecurrence;
       categoryId: string;
+      childIds?: string[];
     }
   ) => Promise<void>;
 }
@@ -28,6 +35,7 @@ interface ApproveSuggestionModalProps {
 export function ApproveSuggestionModal({
   suggestion,
   categories,
+  children,
   onClose,
   onApprove,
 }: ApproveSuggestionModalProps) {
@@ -41,6 +49,7 @@ export function ApproveSuggestionModal({
     suggestion.categoryId || categories[0]?._id || ''
   );
   const [saving, setSaving] = useState(false);
+  const [childIds, setChildIds] = useState([suggestion.childId]);
 
   const handleRecurrenceChange = (nextRecurrence: TaskRecurrence) => {
     setRecurrence(nextRecurrence);
@@ -70,6 +79,7 @@ export function ApproveSuggestionModal({
           : undefined,
         recurrence,
         categoryId,
+        childIds,
       });
       onClose();
     } finally {
@@ -82,16 +92,20 @@ export function ApproveSuggestionModal({
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2>{t('approveSuggestionTitle')}</h2>
-          <button className="btn btn-ghost btn-sm" onClick={onClose}>
-            <X size={16} />
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={onClose}
+            aria-label={t('close')}
+          >
+            <Icon name="action.close" />
           </button>
         </div>
 
         <div
           style={{
-            background: '#f5f3ff',
-            border: '1px solid #ddd6fe',
-            borderRadius: 10,
+            background: 'var(--color-primary-soft)',
+            border: '1px solid var(--color-primary-strong)',
+            borderRadius: 'var(--radius-sm)',
             padding: 12,
             marginBottom: 14,
           }}
@@ -111,6 +125,27 @@ export function ApproveSuggestionModal({
         </div>
 
         <form className="form-grid" onSubmit={handleSubmit}>
+          <div className="field">
+            <label>{t('assignTo')}</label>
+            <div className="child-checkbox-list">
+              {children.map((child) => (
+                <label key={child._id} className="child-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={childIds.includes(child._id)}
+                    onChange={(event) =>
+                      setChildIds((current) =>
+                        event.target.checked
+                          ? [...current, child._id]
+                          : current.filter((id) => id !== child._id)
+                      )
+                    }
+                  />
+                  {child.avatar} {child.name}
+                </label>
+              ))}
+            </div>
+          </div>
           <div className="form-row">
             <div className="field">
               <label>{t('estimatedPoints')}</label>
@@ -193,7 +228,11 @@ export function ApproveSuggestionModal({
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               {t('cancel')}
             </button>
-            <button type="submit" className="btn btn-success" disabled={saving}>
+            <button
+              type="submit"
+              className="btn btn-success"
+              disabled={saving || childIds.length === 0}
+            >
               {saving ? t('approving') : t('approveToBacklog')}
             </button>
           </div>

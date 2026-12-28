@@ -14,7 +14,10 @@ export function AppRouter() {
       <Route path="/verify-email" element={<VerifyEmailPage />} />
       <Route path="/accept-invite" element={<AcceptInvitePage />} />
       <Route path="/:familyId/child-board" element={<BoardPage />} />
+      <Route path="/:familyId/child-board/:childId" element={<BoardPage />} />
+      <Route path="/:familyId/child-board/:childId/history" element={<BoardPage />} />
       <Route path="/:familyId/parent-board/:parentId" element={<BoardPage />} />
+      <Route path="/:familyId/parent-board/:parentId/history" element={<BoardPage />} />
       <Route path="/:familyId/history" element={<BoardPage />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>

@@ -16,8 +16,10 @@ import {
   store,
 } from '../../shared/database/store.ts';
 import { HttpError } from '../../shared/errors.ts';
-import { sanitizeFamily } from '../families/family.service.ts';
+import { logDebugEvent, logEvent } from '../../shared/logger/domain.ts';
+import { buildChildren, sanitizeFamily } from '../families/family.service.ts';
 import type {
+  AgeMode,
   AuthMember,
   AuthMeResponse,
   CreateInviteResponse,
@@ -25,6 +27,7 @@ import type {
   FamilyMember,
   ParentInvite,
   RegisterResponse,
+  StoredChild,
 } from '../../../shared/types.ts';
 import {
   constantTimeEqual,
@@ -39,21 +42,23 @@ import {
   verifySecret,
 } from './crypto.ts';
 import { signAuthToken } from './jwt.ts';
+import { isPhoneTaken } from './phones.ts';
 import { checkLockout, clearFailures, recordFailure } from './rateLimit.ts';
 
 const INVITE_TTL_MS = 48 * 60 * 60 * 1000; // 48 hours
 const EMAIL_VERIFY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
-function toAuthMember(family: Family, member: FamilyMember): AuthMember {
+function toAuthMember(family: Family, member: FamilyMember | StoredChild): AuthMember {
+  const parent = member.role === 'parent' ? member : undefined;
   return {
     _id: member._id,
     familyId: family._id,
     name: member.name,
     role: member.role,
-    tokenRole: member.tokenRole ?? 'secondary',
+    tokenRole: parent?.tokenRole ?? 'secondary',
     avatar: member.avatar,
-    email: member.email,
-    phoneNumber: member.phoneNumber,
+    email: parent?.email,
+    phoneNumber: member.role === 'parent' ? member.phoneNumber : member.phone,
     mustSetCredential: member.mustSetCredential,
   };
 }
@@ -64,19 +69,11 @@ function isEmailTaken(email: string): boolean {
   );
 }
 
-function isPhoneTaken(phoneNumber: string): boolean {
-  return store.data.families.some(
-    (family) =>
-      family.child?.phoneNumber === phoneNumber ||
-      (family.parents ?? []).some((parent) => parent?.phoneNumber === phoneNumber)
-  );
-}
-
-function issueTokenForMember(family: Family, member: FamilyMember): string {
+function issueTokenForMember(family: Family, member: FamilyMember | StoredChild): string {
   return signAuthToken({
     sub: member._id,
     familyId: family._id,
-    role: member.tokenRole ?? 'secondary',
+    role: member.role === 'parent' ? (member.tokenRole ?? 'secondary') : 'secondary',
     memberType: member.role,
     tv: member.tokenVersion ?? 1,
   });
@@ -102,7 +99,7 @@ export const authService = {
     }
   },
 
-  /** Registers a new family, registering parent (master), and first child. */
+  /** Registers a new family, registering parent (master), and 1–6 children. */
   async register(input: {
     familyName?: string;
     parentName?: string;
@@ -111,31 +108,37 @@ export const authService = {
     parentPhone?: string;
     parentAvatar?: string;
     parentPin?: string;
-    childName?: string;
-    childPhone?: string;
-    childAvatar?: string;
-    childPin?: string;
+    children?: Array<{
+      name?: string;
+      phone?: string;
+      avatar?: string;
+      ageMode?: AgeMode;
+      pin?: string;
+    }>;
   }): Promise<RegisterResponse> {
     const familyName = input.familyName?.trim();
     const parentName = input.parentName?.trim();
-    const childName = input.childName?.trim();
 
     if (!familyName) throw new HttpError(400, 'Family name is required.');
     if (!parentName) throw new HttpError(400, 'Parent name is required.');
-    if (!childName) throw new HttpError(400, 'Child name is required.');
 
     const email = normalizeEmail(input.parentEmail);
     const password = validatePassword(input.parentPassword);
     const parentPhone = normalizePhoneE164(input.parentPhone);
-    const childPhone = normalizePhoneE164(input.childPhone);
+    const children = buildChildren(input.children);
+    const childPhones = input.children!.map((child) => normalizePhoneE164(child.phone));
+    const childPins = input.children!.map((child) =>
+      child.pin?.trim() ? validateChildPin(child.pin) : undefined
+    );
+    const phones = [parentPhone, ...childPhones];
 
-    if (parentPhone === childPhone) {
-      throw new HttpError(400, 'Parent and child must have different phone numbers.');
+    if (new Set(phones).size !== phones.length) {
+      throw new HttpError(400, 'Every family member must have a different phone number.');
     }
     if (isEmailTaken(email)) {
       throw new HttpError(409, 'An account with this email already exists.');
     }
-    if (isPhoneTaken(parentPhone) || isPhoneTaken(childPhone)) {
+    if (phones.some((phone) => isPhoneTaken(phone))) {
       throw new HttpError(409, 'One of the phone numbers is already registered.');
     }
 
@@ -144,12 +147,12 @@ export const authService = {
       ? await hashSecret(input.parentPin.trim())
       : undefined;
 
-    let childPinHash: string | undefined;
-    let childMustSetCredential = true;
-    if (input.childPin && input.childPin.trim().length > 0) {
-      const validPin = validateChildPin(input.childPin);
-      childPinHash = await hashSecret(validPin);
-      childMustSetCredential = false;
+    for (const [index, child] of children.entries()) {
+      const pin = childPins[index];
+      child.phone = childPhones[index];
+      child.pinHash = pin ? await hashSecret(pin) : undefined;
+      child.mustSetCredential = !pin;
+      child.tokenVersion = 1;
     }
 
     const verificationToken = generateVerificationToken();
@@ -173,29 +176,13 @@ export const authService = {
       mustSetCredential: false,
     };
 
-    const childMember: FamilyMember = {
-      _id: generateId(),
-      name: childName,
-      role: 'child',
-      avatar: input.childAvatar?.trim() || '🦊',
-      phoneNumber: childPhone,
-      pinHash: childPinHash,
-      tokenRole: 'secondary',
-      tokenVersion: 1,
-      mustSetCredential: childMustSetCredential,
-    };
-
     const family: Family = {
       _id: familyId,
       name: familyName,
       parents: [registeringParent],
-      child: childMember,
+      children,
       parentPinHash,
       active: false,
-      childPoints: 0,
-      totalPointsEarned: 0,
-      level: 1,
-      experiencePoints: 0,
       createdAt: new Date().toISOString(),
     };
 
@@ -203,6 +190,7 @@ export const authService = {
     store.data.families.push(family);
     store.data.categories.push(...categories);
     await store.save();
+    logEvent('family.created', { familyId, parentCount: 1, childCount: children.length });
 
     const verificationUrl = `${getAppOrigin()}/verify-email?token=${verificationToken}`;
     const isProd = process.env.NODE_ENV === 'production';
@@ -329,15 +317,15 @@ export const authService = {
     checkLockout(lockKeys);
 
     const family = store.data.families.find(
-      (f) => f.child?.phoneNumber === phone && f.active !== false
+      (f) => f.active !== false && f.children?.some((item) => item.phone === phone)
     );
+    const child = family?.children.find((item) => item.phone === phone);
 
-    if (!family) {
+    if (!family || !child) {
       recordFailure(lockKeys);
       throw new HttpError(401, 'Invalid credentials.');
     }
 
-    const child = family.child;
     let pinInitialized = false;
 
     if (child.mustSetCredential || !child.pinHash) {
@@ -367,13 +355,13 @@ export const authService = {
   },
 
   /** Logs out the authenticated member by incrementing their tokenVersion. */
-  async logout(member: FamilyMember): Promise<void> {
+  async logout(member: FamilyMember | StoredChild): Promise<void> {
     member.tokenVersion = (member.tokenVersion ?? 1) + 1;
     await store.save();
   },
 
   /** Returns the current authenticated member and sanitized family. */
-  getMe(family: Family, member: FamilyMember): AuthMeResponse {
+  getMe(family: Family, member: FamilyMember | StoredChild): AuthMeResponse {
     return {
       member: toAuthMember(family, member),
       family: sanitizeFamily(family),
@@ -510,14 +498,15 @@ export const authService = {
     memberId: string,
     rawPin: unknown
   ): Promise<{ updated: true }> {
-    if (family.child._id !== memberId) {
+    const child = family.children.find((item) => item._id === memberId);
+    if (!child) {
       throw new HttpError(404, 'Child member not found in this family.');
     }
 
     const pin = validateChildPin(rawPin);
-    family.child.pinHash = await hashSecret(pin);
-    family.child.mustSetCredential = false;
-    family.child.tokenVersion = (family.child.tokenVersion ?? 1) + 1;
+    child.pinHash = await hashSecret(pin);
+    child.mustSetCredential = false;
+    child.tokenVersion = (child.tokenVersion ?? 1) + 1;
     await store.save();
 
     return { updated: true };
@@ -541,10 +530,12 @@ export const authService = {
     const valid = await verifySecret(pin, family.parentPinHash);
     if (!valid) {
       recordFailure(lockKeys);
+      logEvent('auth.pin_failed', { familyId: family._id, reason: pin ? 'mismatch' : 'missing' });
       return { valid: false };
     }
 
     clearFailures(lockKeys);
+    logDebugEvent('auth.pin_verified', { familyId: family._id });
     return { valid: true };
   },
 };

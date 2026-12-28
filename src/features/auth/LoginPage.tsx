@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../api';
+import { Icon } from '../../icons/Icon';
 
 type LoginMode = 'parent' | 'child';
 
@@ -27,7 +28,7 @@ export function LoginPage() {
         });
       } else {
         const res = await api.loginChild(phoneNumber.trim(), pin.trim());
-        navigate(`/${res.family._id}/child-board`);
+        navigate(`/${res.family._id}/child-board/${res.member._id}`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid credentials.');
@@ -40,11 +41,8 @@ export function LoginPage() {
     <main className="auth-shell">
       <section className="auth-panel">
         <Link className="auth-brand" to="/login" aria-label="QuestBoard home">
-          <span className="brand-logo">🏆</span>
-          <span>
-            <strong>QuestBoard</strong>
-            <small>Family task adventures</small>
-          </span>
+          <span className="brand-logo"><Icon name="brand.logo" size={26} /></span>
+          <span><strong>QuestBoard</strong><small>Family task adventures</small></span>
         </Link>
         <div className="auth-heading">
           <span className="auth-kicker">WELCOME BACK</span>
@@ -63,7 +61,7 @@ export function LoginPage() {
               setError('');
             }}
           >
-            🦸‍♀️ Parent
+            <Icon name="avatar.parent-1" /> Parent
           </button>
           <button
             type="button"
@@ -75,7 +73,7 @@ export function LoginPage() {
               setError('');
             }}
           >
-            🦊 Child
+            <Icon name="avatar.fox" /> Child
           </button>
         </div>
 

@@ -4,22 +4,21 @@
  * verification status, and the viewer's role (`child` vs `parent`).
  */
 
-import {
-  ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
-  Clock,
-  Repeat,
-  Sparkles,
-  Trash2,
-} from 'lucide-react';
-import type { Category, MemberRole, Task, TaskStatus } from '../../../../shared/types';
+import type {
+  Category,
+  ChildProfile,
+  MemberRole,
+  Task,
+  TaskStatus,
+} from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
+import { Emoji, Icon } from '../../../icons/Icon';
 
 interface TaskCardProps {
   task: Task;
   category?: Category;
   role: MemberRole;
+  child?: ChildProfile;
   onMove: (taskId: string, status: TaskStatus) => void;
   onConfirm: (taskId: string, action: 'confirm' | 'reject') => void;
   onDelete: (taskId: string) => void;
@@ -47,6 +46,7 @@ export function TaskCard({
   task,
   category,
   role,
+  child,
   onMove,
   onConfirm,
   onDelete,
@@ -69,14 +69,14 @@ export function TaskCard({
       <div className="task-top">
         <span
           className="cat-pill"
-          style={{ background: category?.color || '#64748b' }}
+          style={{ background: category?.color || 'var(--color-text-muted)' }}
         >
-          {category?.icon || '📌'}{' '}
+          {category?.icon ? <Emoji char={category.icon} /> : <Icon name="meta.pin" />}{' '}
           {category ? translateCategoryName(category.name) : t('general')}
         </span>
         <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
           <span className="points-badge">
-            ⭐ {task.points} {t('pts')}
+            <Icon name="meta.points" /> {task.points} {t('pts')}
           </span>
           {task.bonusPoints > 0 && (
             <span className="bonus-badge" title={t('bonusTooltip')}>
@@ -90,30 +90,29 @@ export function TaskCard({
       {task.description && <p className="task-desc">{task.description}</p>}
 
       <div className="task-meta">
+        {role === 'parent' && child && (
+          <span className="meta-chip child-task-chip">
+            <Emoji char={child.avatar} /> {child.name}
+          </span>
+        )}
         <span className="meta-chip">
-          <Repeat size={12} />
+          <Icon name="meta.repeat" />
           {task.recurrence === 'daily' ? t('daily') : t('oneTime')}
         </span>
         {deadlineStr && (
           <span className="meta-chip">
-            <Clock size={12} />
+            <Icon name="meta.deadline" />
             {t('due')} {deadlineStr}
           </span>
         )}
         {isPending && (
-          <span
-            className="meta-chip"
-            style={{ color: '#b45309', borderColor: '#fcd34d' }}
-          >
-            ⏳ {t('waitingParent')}
+          <span className="meta-chip status-chip pending">
+            <Icon name="status.pending" /> {t('waitingParent')}
           </span>
         )}
         {isConfirmed && (
-          <span
-            className="meta-chip"
-            style={{ color: '#047857', borderColor: '#6ee7b7' }}
-          >
-            <CheckCircle2 size={12} /> {t('confirmed')}
+          <span className="meta-chip status-chip confirmed">
+            <Icon name="status.confirmed" /> {t('confirmed')}
             {task.bonusAwarded ? ` ${t('bonusAwarded')}` : ''}
           </span>
         )}
@@ -125,7 +124,7 @@ export function TaskCard({
             className="btn btn-primary btn-sm"
             onClick={() => onMove(task._id, 'in_progress')}
           >
-            {t('startQuest')} <ArrowRight size={13} />
+            {t('startQuest')} <Icon name="action.forward" />
           </button>
         )}
 
@@ -135,13 +134,13 @@ export function TaskCard({
               className="btn btn-ghost btn-sm"
               onClick={() => onMove(task._id, 'backlog')}
             >
-              <ArrowLeft size={13} /> {t('backlog')}
+              <Icon name="action.back" /> {t('backlog')}
             </button>
             <button
               className="btn btn-success btn-sm"
               onClick={() => onMove(task._id, 'done')}
             >
-              {t('markDone')} <Sparkles size={13} />
+              {t('markDone')} <Icon name="action.done" />
             </button>
           </>
         )}
@@ -152,7 +151,7 @@ export function TaskCard({
               className="btn btn-success btn-sm"
               onClick={() => onConfirm(task._id, 'confirm')}
             >
-              <CheckCircle2 size={13} /> {t('confirmAward')}
+              <Icon name="action.award" /> {t('confirmAward')}
             </button>
             <button
               className="btn btn-ghost btn-sm"
@@ -168,7 +167,7 @@ export function TaskCard({
             className="btn btn-ghost btn-sm"
             onClick={() => onMove(task._id, 'in_progress')}
           >
-            <ArrowLeft size={13} /> {t('backToInProgress')}
+            <Icon name="action.back" /> {t('backToInProgress')}
           </button>
         )}
 
@@ -177,9 +176,10 @@ export function TaskCard({
             className="btn btn-danger btn-sm"
             style={{ marginLeft: 'auto' }}
             title={t('deleteTask')}
+            aria-label={t('deleteTask')}
             onClick={() => onDelete(task._id)}
           >
-            <Trash2 size={13} />
+            <Icon name="action.delete" />
           </button>
         )}
       </div>

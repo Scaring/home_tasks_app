@@ -11,18 +11,27 @@ export interface Reward {
   description: string;
   costPoints: number;
   icon: string;
+  type: RewardType;
+  targetChildIds: string[];
+  status: 'available' | 'claimed';
+  isSuggestion: boolean;
+  suggestedByChildId?: string;
   createdAt: string;
 }
+
+export type RewardType = 'common' | 'personalized' | 'group';
 
 export type RewardClaimStatus = 'pending' | 'approved' | 'rejected';
 
 export interface RewardClaim {
   _id: string;
   familyId: string;
+  childId: string;
   rewardId: string;
   title: string;
   icon: string;
   costPoints: number;
+  rewardType: RewardType;
   requestedAt: string;
   status: RewardClaimStatus;
 }

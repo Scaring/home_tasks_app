@@ -6,29 +6,40 @@
  * 3. Reward claim requests waiting for parent approval/rejection
  */
 
-import { CheckCircle2, Lightbulb } from 'lucide-react';
-import type { RewardClaim, Task } from '../../../../shared/types';
+import type {
+  ChildProfile,
+  Reward,
+  RewardClaim,
+  Task,
+} from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
+import { Emoji, Icon } from '../../../icons/Icon';
 
 interface ParentReviewQueuesProps {
-  childPoints: number;
+  children: ChildProfile[];
   pendingConfirmations: Task[];
   suggestions: Task[];
   pendingRewardClaims: RewardClaim[];
+  rewardSuggestions: Reward[];
   onConfirmTask: (taskId: string, action: 'confirm' | 'reject') => void;
   onOpenApproveSuggestion: (suggestion: Task) => void;
   onDeclineSuggestion: (taskId: string) => void;
+  onOpenApproveRewardSuggestion: (suggestion: Reward) => void;
+  onDeclineRewardSuggestion: (rewardId: string) => void;
   onDecideRewardClaim: (claimId: string, action: 'approve' | 'reject') => void;
 }
 
 export function ParentReviewQueues({
-  childPoints,
+  children,
   pendingConfirmations,
   suggestions,
   pendingRewardClaims,
+  rewardSuggestions,
   onConfirmTask,
   onOpenApproveSuggestion,
   onDeclineSuggestion,
+  onOpenApproveRewardSuggestion,
+  onDeclineRewardSuggestion,
   onDecideRewardClaim,
 }: ParentReviewQueuesProps) {
   const { t } = useI18n();
@@ -36,6 +47,7 @@ export function ParentReviewQueues({
   if (
     pendingConfirmations.length === 0 &&
     suggestions.length === 0 &&
+    rewardSuggestions.length === 0 &&
     pendingRewardClaims.length === 0
   ) {
     return null;
@@ -47,7 +59,7 @@ export function ParentReviewQueues({
       {pendingConfirmations.length > 0 && (
         <div className="review-card">
           <h3>
-            <CheckCircle2 size={17} color="#d97706" />{' '}
+            <Icon name="status.pending" size={18} />{' '}
             {t('tasksWaitingConfirmation')} ({pendingConfirmations.length})
           </h3>
           {pendingConfirmations.map((task) => (
@@ -56,8 +68,12 @@ export function ParentReviewQueues({
                 <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
                   {task.title}
                 </div>
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                  ⭐ {task.points} {t('pts')}
+                <div className="review-child-name">
+                  <Emoji char={children.find((child) => child._id === task.childId)?.avatar ?? ''} />{' '}
+                  {children.find((child) => child._id === task.childId)?.name}
+                </div>
+                <div style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)' }}>
+                  <Icon name="meta.points" /> {task.points} {t('pts')}
                   {task.bonusPoints > 0
                     ? ` (${t('bonusIfOnTime', { n: task.bonusPoints })})`
                     : ''}
@@ -86,7 +102,7 @@ export function ParentReviewQueues({
       {suggestions.length > 0 && (
         <div className="review-card suggestions">
           <h3>
-            <Lightbulb size={17} color="#7c3aed" /> {t('childSuggestions')} (
+            <Icon name="action.suggest" size={18} /> {t('childSuggestions')} (
             {suggestions.length})
           </h3>
           {suggestions.map((sug) => (
@@ -95,8 +111,12 @@ export function ParentReviewQueues({
                 <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
                   {sug.title}
                 </div>
+                <div className="review-child-name">
+                  <Emoji char={children.find((child) => child._id === sug.childId)?.avatar ?? ''} />{' '}
+                  {children.find((child) => child._id === sug.childId)?.name}
+                </div>
                 {sug.description && (
-                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)' }}>
                     {sug.description}
                   </div>
                 )}
@@ -121,23 +141,114 @@ export function ParentReviewQueues({
       )}
 
       {/* Queue 3: Pending reward claim requests */}
+      {rewardSuggestions.length > 0 && (
+        <div className="review-card suggestions">
+          <h3>
+            <Icon name="action.suggest" size={18} /> {t('rewardSuggestions')} (
+            {rewardSuggestions.length})
+          </h3>
+          {rewardSuggestions.map((suggestion) => {
+            const child = children.find(
+              (item) => item._id === suggestion.suggestedByChildId
+            );
+            return (
+              <div key={suggestion._id} className="review-item">
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
+                    <Emoji char={suggestion.icon} /> {suggestion.title}
+                  </div>
+                  <div className="review-child-name">
+                    <Emoji char={child?.avatar ?? ''} /> {child?.name}
+                  </div>
+                  {suggestion.description && (
+                    <div
+                      style={{
+                        fontSize: '0.76rem',
+                        color: 'var(--color-text-muted)',
+                      }}
+                    >
+                      {suggestion.description}
+                    </div>
+                  )}
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    className="btn btn-warning btn-sm"
+                    onClick={() => onOpenApproveRewardSuggestion(suggestion)}
+                  >
+                    {t('estimateApprove')}
+                  </button>
+                  <button
+                    className="btn btn-danger btn-sm"
+                    onClick={() => onDeclineRewardSuggestion(suggestion._id)}
+                  >
+                    {t('decline')}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {pendingRewardClaims.length > 0 && (
         <div className="review-card">
           <h3>
-            <CheckCircle2 size={17} color="#d97706" /> {t('rewardRequests')} (
+            <Icon name="action.gift" size={18} /> {t('rewardRequests')} (
             {pendingRewardClaims.length})
           </h3>
-          {pendingRewardClaims.map((claim) => {
-            const canAfford = childPoints >= claim.costPoints;
+          {pendingRewardClaims
+            .filter(
+              (claim, index, claims) =>
+                claim.rewardType !== 'group' ||
+                claims.findIndex(
+                  (item) => item.rewardId === claim.rewardId
+                ) === index
+            )
+            .map((claim) => {
+            const child = children.find((item) => item._id === claim.childId);
+            const childPoints = child?.childPoints ?? 0;
+            const relatedClaims =
+              claim.rewardType === 'group'
+                ? pendingRewardClaims.filter(
+                    (item) => item.rewardId === claim.rewardId
+                  )
+                : [claim];
+            const contributorsReady = claim.rewardType === 'group'
+              ? relatedClaims.length === children.length
+              : true;
+            const canAfford = relatedClaims.every((item) => {
+              const contributingChild = children.find(
+                (candidate) => candidate._id === item.childId
+              );
+              return Boolean(
+                contributingChild &&
+                  contributingChild.childPoints >= item.costPoints
+              );
+            });
             return (
               <div key={claim._id} className="review-item">
                 <div>
                   <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>
-                    {claim.icon} {claim.title}
+                    <Emoji char={claim.icon} /> {claim.title}
                   </div>
-                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                    {claim.costPoints} {t('pts')}
-                    {!canAfford &&
+                  <div style={{ fontSize: '0.76rem', color: 'var(--color-text-muted)' }}>
+                    {claim.rewardType === 'group' ? (
+                      t('groupContributions', {
+                        current: relatedClaims.length,
+                        total: children.length,
+                      })
+                    ) : (
+                      <>
+                        <Emoji char={child?.avatar ?? ''} /> {child?.name}
+                      </>
+                    )}
+                    {' • '}
+                    {claim.rewardType === 'group'
+                      ? `${relatedClaims.length * claim.costPoints} ${t('pts')}`
+                      : `${claim.costPoints} ${t('pts')}`}
+                    {!contributorsReady && ` • ${t('waitingForContributions')}`}
+                    {!canAfford && claim.rewardType !== 'group' &&
                       ` • ${t('needMorePts', {
                         n: claim.costPoints - childPoints,
                       })}`}
@@ -146,7 +257,7 @@ export function ParentReviewQueues({
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button
                     className="btn btn-success btn-sm"
-                    disabled={!canAfford}
+                    disabled={!canAfford || !contributorsReady}
                     onClick={() => onDecideRewardClaim(claim._id, 'approve')}
                   >
                     {t('approveReward')}

@@ -4,6 +4,7 @@
 
 import { request } from '../../shared/api/httpClient';
 import type {
+  AgeMode,
   AuthMeResponse,
   CreateInviteResponse,
   RegisterResponse,
@@ -18,10 +19,13 @@ export const authApi = {
     parentPhone: string;
     parentAvatar?: string;
     parentPin?: string;
-    childName: string;
-    childPhone: string;
-    childAvatar?: string;
-    childPin?: string;
+    children: Array<{
+      name: string;
+      phone: string;
+      avatar?: string;
+      ageMode?: AgeMode;
+      pin?: string;
+    }>;
   }) =>
     request<RegisterResponse>('/api/auth/register', {
       method: 'POST',

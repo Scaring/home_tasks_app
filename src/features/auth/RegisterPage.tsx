@@ -1,9 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api';
-import type { RegisterResponse } from '../../../shared/types';
+import { DEFAULT_AGE_MODE, type AgeMode, type RegisterResponse } from '../../../shared/types';
+import { Icon } from '../../icons/Icon';
+import { emojiFor } from '../../icons/iconMap';
+import { AgeModeSelect } from '../../modules/families/components/AgeModeSelect';
+import { AvatarPicker } from '../../modules/families/components/AvatarPicker';
 
-const CHILD_AVATARS = ['🦊', '🐼', '🐶', '🦄', '🦖', '🚀'];
+type NewChild = { name: string; avatar: string; ageMode: AgeMode; phone: string; pin: string };
+
+function newChild(avatar: string): NewChild {
+  return { name: '', avatar, ageMode: DEFAULT_AGE_MODE, phone: '', pin: '' };
+}
 
 export function RegisterPage() {
   const [familyName, setFamilyName] = useState('');
@@ -12,13 +20,15 @@ export function RegisterPage() {
   const [parentPassword, setParentPassword] = useState('');
   const [parentPhone, setParentPhone] = useState('');
   const [parentPin, setParentPin] = useState('');
-  const [childName, setChildName] = useState('');
-  const [childPhone, setChildPhone] = useState('');
-  const [childAvatar, setChildAvatar] = useState('🦊');
-  const [childPin, setChildPin] = useState('');
+  const [children, setChildren] = useState<NewChild[]>([newChild(emojiFor('avatar.fox'))]);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [registered, setRegistered] = useState<RegisterResponse | null>(null);
+
+  const updateChild = (index: number, patch: Partial<NewChild>) =>
+    setChildren((current) =>
+      current.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item))
+    );
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -31,12 +41,15 @@ export function RegisterPage() {
         parentEmail: parentEmail.trim(),
         parentPassword,
         parentPhone: parentPhone.trim(),
-        parentAvatar: '🦸‍♀️',
+        parentAvatar: emojiFor('avatar.parent-1'),
         parentPin: parentPin.trim() || undefined,
-        childName: childName.trim(),
-        childPhone: childPhone.trim(),
-        childAvatar,
-        childPin: childPin.trim() || undefined,
+        children: children.map((child) => ({
+          name: child.name.trim(),
+          phone: child.phone.trim(),
+          avatar: child.avatar,
+          ageMode: child.ageMode,
+          pin: child.pin || undefined,
+        })),
       });
       setRegistered(res);
     } catch (err) {
@@ -51,7 +64,7 @@ export function RegisterPage() {
       <main className="auth-shell">
         <section className="auth-panel">
           <Link className="auth-brand" to="/login" aria-label="QuestBoard home">
-            <span className="brand-logo">🏆</span>
+            <span className="brand-logo"><Icon name="brand.logo" size={26} /></span>
             <span>
               <strong>QuestBoard</strong>
               <small>Family task adventures</small>
@@ -86,16 +99,13 @@ export function RegisterPage() {
     <main className="auth-shell">
       <section className="auth-panel">
         <Link className="auth-brand" to="/login" aria-label="QuestBoard home">
-          <span className="brand-logo">🏆</span>
-          <span>
-            <strong>QuestBoard</strong>
-            <small>Family task adventures</small>
-          </span>
+          <span className="brand-logo"><Icon name="brand.logo" size={26} /></span>
+          <span><strong>QuestBoard</strong><small>Family task adventures</small></span>
         </Link>
         <div className="auth-heading">
           <span className="auth-kicker">GET STARTED</span>
           <h1>Set up your family</h1>
-          <p>Create your parent account, family board, and first child profile.</p>
+          <p>Create your parent account, family board, and child profiles.</p>
         </div>
 
         {error && (
@@ -168,6 +178,90 @@ export function RegisterPage() {
           </div>
 
           <div className="field">
+            <label>Children</label>
+            <div className="children-fields">
+              {children.map((child, index) => (
+                <div className="new-child-block" key={index}>
+                <div className="child-edit-row">
+                  <input
+                    aria-label={`Child ${index + 1} name`}
+                    value={child.name}
+                    onChange={(event) => updateChild(index, { name: event.target.value })}
+                    placeholder={`Child ${index + 1} name`}
+                    required
+                  />
+                  <AgeModeSelect
+                    value={child.ageMode}
+                    onChange={(ageMode) => updateChild(index, { ageMode })}
+                  />
+                  {children.length > 1 && (
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      onClick={() =>
+                        setChildren((current) =>
+                          current.filter((_, itemIndex) => itemIndex !== index)
+                        )
+                      }
+                    >
+                      Remove
+                    </button>
+                  )}
+                  <AvatarPicker
+                    label={`Child ${index + 1} avatar`}
+                    value={child.avatar}
+                    onChange={(avatar) => updateChild(index, { avatar })}
+                  />
+                </div>
+                <div className="form-row">
+                  <div className="field">
+                    <label htmlFor={`child-phone-${index}`}>Phone (E.164)</label>
+                    <input
+                      id={`child-phone-${index}`}
+                      type="tel"
+                      placeholder="+14155552671"
+                      value={child.phone}
+                      onChange={(event) => updateChild(index, { phone: event.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`child-pin-${index}`}>
+                      6-digit PIN <span>(optional; set on first login)</span>
+                    </label>
+                    <input
+                      id={`child-pin-${index}`}
+                      type="password"
+                      inputMode="numeric"
+                      autoComplete="new-password"
+                      pattern="\d{6}"
+                      maxLength={6}
+                      value={child.pin}
+                      onChange={(event) =>
+                        updateChild(index, { pin: event.target.value.replace(/\D/g, '') })
+                      }
+                    />
+                  </div>
+                </div>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={children.length >= 6}
+              onClick={() =>
+                setChildren((current) => [
+                  ...current,
+                  newChild(emojiFor('avatar.unicorn')),
+                ])
+              }
+            >
+              Add child {children.length}/6
+            </button>
+          </div>
+
+          <div className="field">
             <label htmlFor="parent-pin">
               Parent PIN <span>(optional, for approvals)</span>
             </label>
@@ -180,63 +274,6 @@ export function RegisterPage() {
               onChange={(event) => setParentPin(event.target.value)}
               maxLength={8}
             />
-          </div>
-
-          <div className="form-row">
-            <div className="field">
-              <label htmlFor="child-name">Child name</label>
-              <input
-                id="child-name"
-                value={childName}
-                onChange={(event) => setChildName(event.target.value)}
-                required
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="child-phone">Child phone (E.164)</label>
-              <input
-                id="child-phone"
-                type="tel"
-                placeholder="+14155552671"
-                value={childPhone}
-                onChange={(event) => setChildPhone(event.target.value)}
-                required
-              />
-            </div>
-          </div>
-
-          <div className="form-row">
-            <div className="field">
-              <label htmlFor="child-avatar">Child avatar</label>
-              <select
-                id="child-avatar"
-                value={childAvatar}
-                onChange={(event) => setChildAvatar(event.target.value)}
-              >
-                {CHILD_AVATARS.map((avatar) => (
-                  <option key={avatar} value={avatar}>
-                    {avatar}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="child-pin">
-                Child 6-digit PIN <span>(optional; child can set on first login)</span>
-              </label>
-              <input
-                id="child-pin"
-                type="password"
-                inputMode="numeric"
-                pattern="\d{6}"
-                maxLength={6}
-                placeholder="6 digits"
-                value={childPin}
-                onChange={(event) =>
-                  setChildPin(event.target.value.replace(/\D/g, '').slice(0, 6))
-                }
-              />
-            </div>
           </div>
 
           <button className="btn btn-primary auth-submit" type="submit" disabled={submitting}>

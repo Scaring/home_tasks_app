@@ -14,12 +14,48 @@ export const rewardApi = {
       description: string;
       costPoints: number;
       icon: string;
+      type: 'common' | 'personalized' | 'group';
+      targetChildIds: string[];
     }
   ) =>
     request<Reward>(`/api/families/${familyId}/rewards`, {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  suggestReward: (
+    familyId: string,
+    payload: {
+      childId: string;
+      title: string;
+      description: string;
+      icon: string;
+    }
+  ) =>
+    request<Reward>(`/api/families/${familyId}/reward-suggestions`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  approveRewardSuggestion: (
+    familyId: string,
+    rewardId: string,
+    payload: {
+      title: string;
+      description: string;
+      costPoints: number;
+      icon: string;
+      type: 'common' | 'personalized' | 'group';
+      targetChildIds: string[];
+    }
+  ) =>
+    request<Reward>(
+      `/api/families/${familyId}/rewards/${rewardId}/approve-suggestion`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    ),
 
   deleteReward: (familyId: string, rewardId: string) =>
     request<{ deleted: boolean }>(
@@ -29,11 +65,12 @@ export const rewardApi = {
       }
     ),
 
-  claimReward: (familyId: string, rewardId: string) =>
-    request<{ requested: boolean; claim: RewardClaim }>(
+  claimReward: (familyId: string, rewardId: string, childId: string) =>
+    request<{ requested: boolean; claim: RewardClaim; childPoints: number }>(
       `/api/families/${familyId}/rewards/${rewardId}/claim`,
       {
         method: 'POST',
+        body: JSON.stringify({ childId }),
       }
     ),
 

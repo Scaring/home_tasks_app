@@ -5,11 +5,7 @@
       "_id",
       "name",
       "parents",
-      "child",
-      "childPoints",
-      "totalPointsEarned",
-      "level",
-      "experiencePoints",
+      "children",
       "createdAt"
     ],
     "additionalProperties": false,
@@ -28,27 +24,63 @@
             "_id": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
             "name": { "bsonType": "string", "minLength": 1 },
             "role": { "enum": ["parent"] },
-            "avatar": { "bsonType": "string", "minLength": 1 }
+            "avatar": { "bsonType": "string", "minLength": 1 },
+            "phoneNumber": { "bsonType": "string" },
+            "email": { "bsonType": "string" },
+            "passwordHash": { "bsonType": "string" },
+            "tokenRole": { "enum": ["master", "secondary"] },
+            "tokenVersion": { "bsonType": "int", "minimum": 1 },
+            "emailVerified": { "bsonType": "bool" },
+            "emailVerificationTokenHash": { "bsonType": "string" },
+            "emailVerificationExpiresAt": { "bsonType": "string" },
+            "mustSetCredential": { "bsonType": "bool" }
           }
         }
       },
-      "child": {
-        "bsonType": "object",
-        "required": ["_id", "name", "role", "avatar"],
-        "additionalProperties": false,
-        "properties": {
-          "_id": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
-          "name": { "bsonType": "string", "minLength": 1 },
-          "role": { "enum": ["child"] },
-          "avatar": { "bsonType": "string", "minLength": 1 }
+      "children": {
+        "bsonType": "array",
+        "minItems": 1,
+        "maxItems": 6,
+        "items": {
+          "bsonType": "object",
+          "required": [
+            "_id",
+            "name",
+            "role",
+            "avatar",
+            "childPoints",
+            "totalPointsEarned",
+            "level",
+            "experiencePoints",
+            "theme",
+            "themeLocked",
+            "ageMode",
+            "createdAt"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "_id": { "bsonType": "string", "pattern": "^[a-f0-9]{24}$" },
+            "name": { "bsonType": "string", "minLength": 1 },
+            "role": { "enum": ["child"] },
+            "avatar": { "bsonType": "string", "minLength": 1 },
+            "phone": { "bsonType": "string" },
+            "pinHash": { "bsonType": "string" },
+            "tokenVersion": { "bsonType": "int", "minimum": 1 },
+            "mustSetCredential": { "bsonType": "bool" },
+            "childPoints": { "bsonType": "int", "minimum": 0 },
+            "totalPointsEarned": { "bsonType": "int", "minimum": 0 },
+            "level": { "bsonType": "int", "minimum": 1, "maximum": 4 },
+            "experiencePoints": { "bsonType": "int", "minimum": 0 },
+            "theme": { "enum": ["playful", "calm", "warm"] },
+            "themeLocked": { "bsonType": "bool" },
+            "ageMode": { "enum": ["little", "junior", "explorer"] },
+            "createdAt": { "bsonType": ["string", "date"] }
+          }
         }
       },
-      "parentPin": { "bsonType": "string", "minLength": 1 },
-      "childPoints": { "bsonType": "int", "minimum": 0 },
-      "totalPointsEarned": { "bsonType": "int", "minimum": 0 },
-      "level": { "bsonType": "int", "minimum": 1, "maximum": 4 },
-      "experiencePoints": { "bsonType": "int", "minimum": 0 },
-      "createdAt": { "bsonType": "date" }
+      "parentPinHash": { "bsonType": "string", "minLength": 1 },
+      "active": { "bsonType": "bool" },
+      "createdAt": { "bsonType": ["string", "date"] }
     }
   }
 }
