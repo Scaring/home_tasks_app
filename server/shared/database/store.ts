@@ -49,6 +49,7 @@ class MongoDatabaseStore {
       rewards: [],
       rewardClaims: [],
       history: [],
+      invites: [],
     };
   }
 
@@ -77,6 +78,7 @@ class MongoDatabaseStore {
       rewards,
       rewardClaims,
       history,
+      invites,
     ] = await Promise.all([
       this.database.collection('families').find().toArray(),
       this.database.collection('categories').find().toArray(),
@@ -84,7 +86,12 @@ class MongoDatabaseStore {
       this.database.collection('rewards').find().toArray(),
       this.database.collection('reward_claims').find().toArray(),
       this.database.collection('history').find().toArray(),
+      this.database.collection('invites').find().toArray(),
     ]);
+
+    await this.database
+      .collection('member_phones')
+      .createIndex({ phoneNumber: 1 }, { unique: true });
 
     const validFamilies = families.filter((item) => typeof item.name === 'string');
     const validCategories = categories.filter((item) => typeof item.name === 'string');
@@ -92,6 +99,7 @@ class MongoDatabaseStore {
     const validRewards = rewards.filter((item) => typeof item.title === 'string');
     const validRewardClaims = rewardClaims.filter((item) => typeof item.rewardId === 'string');
     const validHistory = history.filter((item) => typeof item.type === 'string');
+    const validInvites = invites.filter((item) => typeof item.codeHash === 'string');
 
     const hasMongoData =
       validFamilies.length > 0 ||
@@ -99,7 +107,8 @@ class MongoDatabaseStore {
       validTasks.length > 0 ||
       validRewards.length > 0 ||
       validRewardClaims.length > 0 ||
-      validHistory.length > 0;
+      validHistory.length > 0 ||
+      validInvites.length > 0;
 
     if (hasMongoData) {
       this.db = {
@@ -109,6 +118,7 @@ class MongoDatabaseStore {
         rewards: validRewards as unknown as DatabaseSchema['rewards'],
         rewardClaims: validRewardClaims as unknown as DatabaseSchema['rewardClaims'],
         history: validHistory as unknown as DatabaseSchema['history'],
+        invites: validInvites as unknown as DatabaseSchema['invites'],
       };
       return;
     }
@@ -119,6 +129,7 @@ class MongoDatabaseStore {
         const raw = fs.readFileSync(DATA_FILE, 'utf-8');
         const data = JSON.parse(raw) as DatabaseSchema;
         data.rewardClaims ??= [];
+        data.invites ??= [];
         this.db = data;
         seeded = true;
       }
@@ -140,6 +151,26 @@ class MongoDatabaseStore {
       throw new Error('MongoDB is not initialized.');
     }
 
+    const phoneDocs: Array<{ phoneNumber: string; familyId: string; memberId: string }> = [];
+    for (const family of this.db.families) {
+      for (const parent of family.parents ?? []) {
+        if (parent?.phoneNumber) {
+          phoneDocs.push({
+            phoneNumber: parent.phoneNumber,
+            familyId: family._id,
+            memberId: parent._id,
+          });
+        }
+      }
+      if (family.child?.phoneNumber) {
+        phoneDocs.push({
+          phoneNumber: family.child.phoneNumber,
+          familyId: family._id,
+          memberId: family.child._id,
+        });
+      }
+    }
+
     await Promise.all([
       this.replaceCollection('families', this.db.families),
       this.replaceCollection('categories', this.db.categories),
@@ -147,6 +178,8 @@ class MongoDatabaseStore {
       this.replaceCollection('rewards', this.db.rewards),
       this.replaceCollection('reward_claims', this.db.rewardClaims),
       this.replaceCollection('history', this.db.history),
+      this.replaceCollection('invites', this.db.invites),
+      this.replaceCollection('member_phones', phoneDocs),
     ]);
   }
 

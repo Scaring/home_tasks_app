@@ -5,6 +5,7 @@
  */
 
 export * from './entities/family';
+export * from './entities/auth';
 export * from './entities/category';
 export * from './entities/task';
 export * from './entities/reward';

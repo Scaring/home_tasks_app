@@ -22,7 +22,7 @@ export const familyApi = {
     }),
 
   verifyPin: (familyId: string, pin: string) =>
-    request<{ valid: boolean }>(`/api/families/${familyId}/verify-pin`, {
+    request<{ valid: boolean }>(`/api/families/${familyId}/parent-pin/verify`, {
       method: 'POST',
       body: JSON.stringify({ pin }),
     }),

@@ -9,6 +9,7 @@ import type {
   Category,
   Family,
   HistoryEntry,
+  ParentInvite,
   Reward,
   RewardClaim,
   Task,
@@ -21,6 +22,7 @@ export interface DatabaseSchema {
   rewards: Reward[];
   rewardClaims: RewardClaim[];
   history: HistoryEntry[];
+  invites: ParentInvite[];
 }
 
 /** Generates a 24-char hex ID compatible with MongoDB ObjectId string format. */
@@ -277,5 +279,6 @@ export function buildSeedData(): DatabaseSchema {
     rewards,
     rewardClaims: [],
     history,
+    invites: [],
   };
 }

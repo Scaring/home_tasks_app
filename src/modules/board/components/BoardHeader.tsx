@@ -5,7 +5,7 @@
  */
 
 import { Link } from 'react-router-dom';
-import { Shield } from 'lucide-react';
+import { LogOut, Shield } from 'lucide-react';
 import type { DashboardData, FamilySummary, MemberRole } from '../../../../shared/types';
 import { useI18n } from '../../../i18n';
 
@@ -16,6 +16,7 @@ interface BoardHeaderProps {
   families: FamilySummary[];
   dashboard: DashboardData | null;
   onOpenNewFamily: () => void;
+  onLogout?: () => void;
 }
 
 export function BoardHeader({
@@ -24,7 +25,7 @@ export function BoardHeader({
   role,
   families,
   dashboard,
-  onOpenNewFamily,
+  onLogout,
 }: BoardHeaderProps) {
   const { lang, setLang, t } = useI18n();
 
@@ -78,6 +79,17 @@ export function BoardHeader({
             </Link>
           ))}
         </div>
+
+        {onLogout && (
+          <button
+            type="button"
+            className="role-btn"
+            onClick={onLogout}
+            title="Sign out"
+          >
+            <LogOut size={14} /> Sign out
+          </button>
+        )}
       </div>
     </header>
   );

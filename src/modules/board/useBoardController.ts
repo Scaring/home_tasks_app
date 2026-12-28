@@ -68,15 +68,26 @@ export function useBoardController() {
 
   // Data loaders
   const loadFamilies = useCallback(async () => {
-    const list = await api.getFamilies();
-    setFamilies(list);
-  }, []);
+    try {
+      const list = await api.getFamilies();
+      setFamilies(list);
+    } catch {
+      navigate("/login", { replace: true });
+    }
+  }, [navigate]);
 
-  const loadDashboard = useCallback(async (targetFamilyId: string) => {
-    if (!targetFamilyId) return;
-    const data = await api.getDashboard(targetFamilyId);
-    setDashboard(data);
-  }, []);
+  const loadDashboard = useCallback(
+    async (targetFamilyId: string) => {
+      if (!targetFamilyId) return;
+      try {
+        const data = await api.getDashboard(targetFamilyId);
+        setDashboard(data);
+      } catch {
+        navigate("/login", { replace: true });
+      }
+    },
+    [navigate],
+  );
 
   // Load family selector list on mount
   useEffect(() => {
@@ -325,6 +336,14 @@ export function useBoardController() {
     notify(t("toastRewardRemoved"));
   };
 
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+    } finally {
+      navigate("/login", { replace: true });
+    }
+  };
+
   return {
     familyId,
     parentId,
@@ -369,6 +388,7 @@ export function useBoardController() {
       handleClaimReward,
       handleDecideRewardClaim,
       handleDeleteReward,
+      handleLogout,
     },
   };
 }

@@ -1,18 +1,26 @@
 /**
  * Express server entry point.
- * Bootstraps the Modular Monolith API, schedules midnight task rollover for
- * daily recurring quests, and serves the built React SPA in production.
+ * Bootstraps the Modular Monolith API, enforces security headers & CORS,
+ * schedules midnight task rollover for daily recurring quests,
+ * and serves the built React SPA in production.
  */
 
 import express from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import path from 'node:path';
 import fs from 'node:fs';
 import { apiRouter } from './routes/api.ts';
 import { store } from './shared/database/store.ts';
+import { ensureJwtSecret } from './modules/auth/jwt.ts';
+import { authService } from './modules/auth/auth.service.ts';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3001;
+const IS_PROD = process.env.NODE_ENV === 'production';
+const ALLOWED_ORIGIN = (process.env.APP_ORIGIN || 'http://localhost:5173').replace(/\/$/, '');
+
+app.set('trust proxy', 1);
 
 /** Synchronizes daily task resets and archives yesterday's one-time tasks for all families. */
 async function syncAllFamilyTasks(): Promise<void> {
@@ -37,7 +45,40 @@ function scheduleMidnightTaskRollover(): void {
   }, nextMidnight.getTime() - Date.now());
 }
 
-app.use(cors());
+// Enforce HTTPS in production
+if (IS_PROD) {
+  app.use((req, res, next) => {
+    const proto = req.headers['x-forwarded-proto'];
+    if (proto && proto !== 'https') {
+      res.status(403).json({ error: 'HTTPS is required in production.' });
+      return;
+    }
+    next();
+  });
+}
+
+// Security headers
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+  );
+  if (IS_PROD) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
+// Restricted CORS (no wildcard) with credentials for HttpOnly cookies
+app.use(
+  cors({
+    origin: ALLOWED_ORIGIN,
+    credentials: true,
+  })
+);
+app.use(cookieParser());
 app.use(express.json());
 app.use('/api', apiRouter);
 
@@ -51,7 +92,9 @@ if (fs.existsSync(distDir)) {
 }
 
 async function start(): Promise<void> {
+  ensureJwtSecret();
   await store.initialize();
+  await authService.migrateLegacyPins();
   await syncAllFamilyTasks();
   scheduleMidnightTaskRollover();
 

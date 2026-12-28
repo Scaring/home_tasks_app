@@ -90,6 +90,7 @@ export function BoardTemplate({ controller }: BoardTemplateProps) {
         families={families}
         dashboard={dashboard}
         onOpenNewFamily={() => modals.setShowFamilyModal(true)}
+        onLogout={actions.handleLogout}
       />
 
       {/* Main Workspace */}

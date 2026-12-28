@@ -15,6 +15,7 @@ import type {
   DashboardData,
   Family,
   FamilyMember,
+  FamilyMemberSummary,
   FamilySummary,
   HistoryEntry,
 } from '../../../shared/types.ts';
@@ -27,12 +28,32 @@ export function levelForExperience(experiencePoints: number): number {
   return 1;
 }
 
-/** Strips sensitive `parentPin` before returning a Family to HTTP clients. */
+/** Strips sensitive auth fields from a FamilyMember before returning to HTTP clients. */
+export function sanitizeMember(member: FamilyMember): FamilyMemberSummary {
+  return {
+    _id: member._id,
+    name: member.name,
+    role: member.role,
+    avatar: member.avatar,
+    phoneNumber: member.phoneNumber,
+    email: member.email,
+    tokenRole: member.tokenRole,
+    hasPin: Boolean(member.pinHash),
+    mustSetCredential: member.mustSetCredential,
+  };
+}
+
+/** Strips sensitive credentials before returning a Family to HTTP clients. */
 export function sanitizeFamily(family: Family): FamilySummary {
-  const { parentPin, ...rest } = family;
+  const { parentPin, parentPinHash, parents, child, ...rest } = family;
   return {
     ...rest,
-    hasParentPin: Boolean(parentPin && parentPin.trim().length > 0),
+    parents: parents.map(sanitizeMember),
+    child: sanitizeMember(child),
+    hasParentPin: Boolean(
+      (parentPinHash && parentPinHash.length > 0) ||
+        (parentPin && parentPin.trim().length > 0)
+    ),
   };
 }
 

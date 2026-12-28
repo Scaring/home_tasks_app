@@ -8,6 +8,7 @@ export async function request<T>(url: string, options?: RequestInit): Promise<T>
   let res: Response;
   try {
     res = await fetch(url, {
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       ...options,
     });
