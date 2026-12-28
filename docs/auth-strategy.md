@@ -79,6 +79,19 @@ The app must be safe for users on the open internet, not only on a home LAN.
 - Secrets only from environment; no defaults in code.
 - Token and PIN comparisons use constant-time functions.
 
+## Environments and databases (proposal, owner to approve)
+
+Status: proposal. The owner asked for the separation; the exact hosting setup is not yet decided.
+
+- **Two environments, never shared:** `development` and `production`. Each has its own MongoDB instance (preferred: separate cluster; minimum: separate database on the same cluster with separate users).
+- **Connection string per environment,** from environment variables (`MONGODB_URI`). No default URI in code.
+- **Startup guard:** `NODE_ENV=production` refuses a URI that points at a development host or database name, and the reverse. The server exits with a clear error.
+- **Seed and test data only in development.** `seed.ts` refuses to run when `NODE_ENV=production`.
+- **Migrations and schema changes:** run on development first, then production, with a verified backup taken before the production run.
+- **Backups:** production backups are scheduled and a restore is tested once before public launch.
+- **Credentials:** separate database users per environment; production credentials never live on a development machine; production network access is limited to the server's address.
+- **Personal data in production:** emails, phone numbers, password and PIN hashes. Development data must not be copied from production unless personal fields are removed first.
+
 ## Decisions (confirmed by owner)
 
 1. Children have no email. They sign in by phone number + their own PIN. Email for children is not planned.
